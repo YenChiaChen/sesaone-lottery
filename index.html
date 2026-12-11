@@ -14,6 +14,12 @@
     font-family: 'Noto Serif TC', serif; font-weight: 500; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
   /* the big prize turns the whole field copper */
   html.jackpot, html.jackpot body { background: var(--copper); }
+  /* covers everything until every picture, sound, the font and the shaders are in, so the first touch is never a stutter */
+  #loading { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: 4vh; background: var(--ground); transition: opacity .6s; }
+  #loading img { width: min(22vh, 30vw); }
+  #loading .bar { width: min(36vh, 40vw); height: 6px; background: var(--tone); }
+  #loading .bar i { display: block; height: 100%; width: 0; background: var(--copper); transition: width .3s; }
+  #loading.gone { opacity: 0; pointer-events: none; }
   canvas { display: block; position: fixed; inset: 0; touch-action: none; transition: filter .9s; }
   canvas.dim { filter: blur(9px); } /* depth of field: the table stays behind the slip, out of focus */
   button { font: 700 clamp(22px, 3.4vh, 30px) 'Noto Serif TC', serif; color: var(--paper); background: var(--ink); border: 0; border-radius: 0;
@@ -137,6 +143,7 @@
 </script>
 </head>
 <body>
+<div id="loading"><img src="logo.png" alt="芝初"><div class="bar"><i></i></div></div>
 <section class="screen" id="home">
   <h1>芝麻開門<br>好運上門</h1>
   <div class="info">
@@ -186,6 +193,9 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const $ = (s) => document.querySelector(s);
+// every asset the show needs registers here; the loading cover lifts once all are in
+const loading = [];
+const track = (p) => { loading.push(p.catch(() => {})); return p; };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const { lerp, smoothstep, clamp } = THREE.MathUtils;
 const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a);
@@ -385,7 +395,7 @@ function canTexture(img) {
 const A = 0.72;
 const canImg = new Image();
 canImg.src = 'can.webp';
-canImg.decode().then(() => {
+track(canImg.decode()).then(() => {
   const mat = new THREE.MeshStandardMaterial({ map: canTexture(canImg), metalness: 0.35, roughness: 0.4 });
   for (const back of [false, true]) {
     const geo = new THREE.CylinderGeometry(R, R, H, 128, 1, true, back ? Math.PI / 2 : -Math.PI / 2, Math.PI);
@@ -426,6 +436,7 @@ can.position.y = H / 2; // stands on the table
 
 // ---------- candy: wrapper flap (peels open) + back + nougat block inside ----------
 const loader = new THREE.TextureLoader();
+let wrapDone; track(new Promise((r) => (wrapDone = r)));
 // the inside of the wrapper is plain foil: same cut-out outline, no print
 const wrapTex = loader.load('wrapper.png', (t) => {
   const c = document.createElement('canvas');
@@ -435,7 +446,8 @@ const wrapTex = loader.load('wrapper.png', (t) => {
   x.globalCompositeOperation = 'source-in'; x.fillStyle = '#d2d0cb'; x.fillRect(0, 0, c.width, c.height);
   foilMat.map = new THREE.CanvasTexture(c); foilMat.needsUpdate = true;
   renderer.initTexture(t); renderer.initTexture(foilMat.map); // upload now, not on the first candy out of the can
-});
+  wrapDone();
+}, undefined, () => wrapDone());
 wrapTex.colorSpace = THREE.SRGBColorSpace; wrapTex.anisotropy = 8;
 const W = 3.2, WH = W * 356 / 944;
 function pillow() {
@@ -532,7 +544,7 @@ const packetFace = (() => {
   const x = c.getContext('2d'); x.fillStyle = '#f1eee8'; x.fillRect(0, 0, 512, 320);
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
   const img = new Image(); img.src = 'logo.png';
-  img.decode().then(() => { const h = 150, w = h * img.width / img.height; x.drawImage(img, 256 - w / 2, 160 - h / 2, w, h); t.needsUpdate = true; renderer.initTexture(t); });
+  track(img.decode()).then(() => { const h = 150, w = h * img.width / img.height; x.drawImage(img, 256 - w / 2, 160 - h / 2, w, h); t.needsUpdate = true; renderer.initTexture(t); });
   return t;
 })();
 const paperMat = new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.9 });
@@ -668,7 +680,7 @@ const POP_AT = 2.95;     // seconds from open() to the lid pop: 800 + 1700 + 450
 // Loaded whole into memory: seeking a streamed file needs HTTP range support, which simple static servers lack.
 // Volume goes through Web Audio gains because iOS ignores HTMLAudioElement.volume.
 const intro = { el: new Audio() }, main = { el: new Audio() };
-fetch('music.m4a').then((r) => r.blob()).then((b) => (intro.el.src = main.el.src = URL.createObjectURL(b)));
+track(fetch('music.m4a').then((r) => r.blob()).then((b) => (intro.el.src = main.el.src = URL.createObjectURL(b))));
 const actx = new (window.AudioContext || window.webkitAudioContext)(); // silent until the first tap resumes it
 for (const t of [intro, main]) {
   t.gain = actx.createGain(); t.gain.gain.value = 0;
@@ -689,7 +701,7 @@ main.el.addEventListener('ended', () => { main.el.currentTime = 0; main.el.play(
 // Kenney packs (CC0, see sfx/LICENSE-kenney.txt). SFX_VOL is the one knob for the mix against the music.
 const SFX_VOL = 1, SFX = {};
 for (const n of ['tap', 'shake1', 'tin0', 'tin1', 'tin2', 'land0', 'land1', 'land2', 'land3', 'land4', 'pop', 'pick', 'unwrap', 'slip'])
-  fetch(`sfx/${n}.wav`).then((r) => r.arrayBuffer()).then((b) => actx.decodeAudioData(b)).then((b) => (SFX[n] = b)).catch(() => {});
+  track(fetch(`sfx/${n}.wav`).then((r) => r.arrayBuffer()).then((b) => actx.decodeAudioData(b)).then((b) => (SFX[n] = b)));
 const pickOf = (name, count) => name + Math.floor(Math.random() * count);
 function sfx(name, v = 1, rate = 1) {
   window.__lottery?.played.push(name); // test hook: lets a headless run see which cues fired
@@ -818,8 +830,9 @@ async function open() {
   state = 'pick';
 }
 
-{ const c = makeCandy(); c.position.set(0, -50, 0); scene.add(c); burstMesh.count = confMesh.count = 1; renderer.compile(scene, camera); scene.remove(c); burstMesh.count = confMesh.count = 0;
+function warmUp() { const c = makeCandy(); c.position.set(0, -50, 0); scene.add(c); burstMesh.count = confMesh.count = 1; renderer.compile(scene, camera); scene.remove(c); burstMesh.count = confMesh.count = 0;
   for (const t of [nTex, packetFace]) renderer.initTexture(t); }
+warmUp();
 const G = 22, REST = 0.22, SCALE = 0.7;
 const flat = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -Math.PI / 2), UP = V(0, 1, 0);
 function launch(slot, i) {
@@ -1002,6 +1015,19 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(frame);
+
+// loading cover: wait for every tracked asset and the font, then compile shaders with the real textures and
+// let two frames draw underneath before lifting it. ponytail: 20 s cap so a missing file never locks the booth.
+{
+  for (const i of document.images) track(i.decode());
+  track(document.fonts.load('900 20px "Noto Serif TC"', '芝麻開門').then(() => document.fonts.ready));
+  const bar = $('#loading .bar i'); let done = 0;
+  loading.forEach((p) => p.then(() => (bar.style.width = `${(++done / loading.length) * 100}%`)));
+  Promise.race([Promise.all(loading), new Promise((r) => setTimeout(r, 20000))]).then(() => {
+    warmUp();
+    requestAnimationFrame(() => requestAnimationFrame(() => $('#loading').classList.add('gone')));
+  });
+}
 // test hook: step the show without waiting for real time: __lottery.pause(), then __lottery.frame(t += 16)
 window.__lottery = { intro, main, SFX, played: [], frame, camera, THREE, pause: () => renderer.setAnimationLoop(null), get state() { return state; }, get candies() { return candies; } };
 </script>
