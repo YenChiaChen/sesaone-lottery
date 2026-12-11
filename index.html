@@ -124,12 +124,21 @@
   #doneBtn.hold::before { transform: scaleX(1); transition: transform .9s linear; }
 
   @media (orientation: portrait) {
-    #home h1 { font-size: min(13vh, 20vw); }
-    #home .info { max-width: none; }
+    #home h1 { font-size: min(9.5vh, 17vw); }
+    #home .info { max-width: none; min-width: 0; }
+    #home .lure { word-break: keep-all; } /* break after the comma, never inside 你可能抽到 */
+    #home button { padding: .8em 1.3em; white-space: nowrap; }
     #result { flex-direction: column; gap: 3vh; }
     #result .say { text-align: center; }
     #result .say h2 { font-size: min(6vh, 11vw); }
-    .slip .cols { height: min(30vh, 400px); }
+    .slip { width: min(330px, 64vw, 34vh); }
+    .slip .cols { height: min(27vh, 400px); }
+    .slip .no { font-size: min(4.8vh, 9.5vw); }
+    .slip .verse { font-size: clamp(13px, 2vh, 19px); }
+    .slip .prize b { font-size: min(5.6vh, 11vw); }
+    .slip .prize span { font-size: clamp(15px, 2.2vh, 22px); }
+    #result .say p { margin-bottom: 1em; font-size: clamp(16px, 2.4vh, 22px); }
+    #result .say small { margin-top: .8em; font-size: clamp(15px, 2vh, 20px); }
   }
   @media (prefers-reduced-motion: reduce) {
     #ticker.in > *, #ghost, .slip.open .stamp { animation: none; }
@@ -337,6 +346,16 @@ function to(obj, props, ms, e) {
 // ---------- camera rig: orbit angles around a look point, so every move is an arc, never a straight slide ----------
 const HOME = { th: -0.42, ph: 1.46, r: 6.8, lx: -2.95, ly: 2.55, lz: 0, roll: 0.2, fov: 36 };
 const cam = { ...HOME };
+// portrait screens put the copy on top, so the can moves to the middle of the lower half instead of the right
+function home() {
+  // landscape: the can sits 70% of the way to the right edge whatever the screen's shape (a fixed offset pushed it off a 4:3 iPad)
+  // and squarer screens step back so the can does not crowd the copy
+  if (aspect >= 1) { const r = HOME.r * Math.max(1, 1.6 / aspect);
+    return { ...HOME, r, lx: -Math.min(2.95, r * 0.7 * Math.tan(THREE.MathUtils.degToRad(HOME.fov / 2)) * aspect) }; }
+  // halfH: tan of half the vertical view, as applyCam sets it. The can fills about 40% of the height, centred 72% down.
+  const halfH = Math.tan(THREE.MathUtils.degToRad(18)) * 1.2 / aspect, r = H / (0.8 * halfH);
+  return { ...HOME, r, th: -0.3, lx: 0, ly: H / 2 + 0.44 * r * halfH, roll: 0.05 };
+}
 const camTo = (p, ms, e) => to(cam, p, ms, e);
 const turn = (offset) => Math.round(cam.th / TAU) * TAU + offset; // nearest full turn, keeps the spin direction
 let quake = 0, drift = 0;
@@ -355,6 +374,7 @@ function applyCam(time) {
 const BOW = 87, TILT = -11, CX = 364.5;
 const CROP = { x: 12, y: 45, w: 706, h: 1610 };
 const R = 1, H = 2 * R * CROP.h / CROP.w;
+Object.assign(cam, home());
 const can = new THREE.Group();
 scene.add(can);
 const gold = new THREE.MeshStandardMaterial({ color: 0xd6a85a, metalness: 1, roughness: 0.3 });
@@ -963,7 +983,7 @@ async function reset() {
   can.visible = true; can.rotation.set(0, 0, 0); can.position.set(0, H / 2 + 12, 0);
   energy = 0; $('#meter i').style.width = '0';
   cam.th = cam.th % TAU;
-  await Promise.all([camTo({ ...HOME }, 1500), to(can.position, { y: H / 2 }, 1100, ease.out)]);
+  await Promise.all([camTo(home(), 1500), to(can.position, { y: H / 2 }, 1100, ease.out)]);
   quake = 0.05; seedAmp = 0.25; sfx('land1', 0.8);
   show('#home', true);
   state = 'home'; lastTease = performance.now();
@@ -1015,6 +1035,7 @@ function frame(now) {
   renderer.render(scene, camera);
 }
 renderer.setAnimationLoop(frame);
+addEventListener('resize', () => { if (state === 'home') Object.assign(cam, home()); }); // iPad turned while idle
 
 // loading cover: wait for every tracked asset and the font, then compile shaders with the real textures and
 // let two frames draw underneath before lifting it. ponytail: 20 s cap so a missing file never locks the booth.
