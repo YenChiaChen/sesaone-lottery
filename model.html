@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>芝初 黑芝麻牛軋糖 3D</title>
+<style>
+  html, body { margin: 0; height: 100%; background: radial-gradient(circle at 50% 40%, #3a2a1c, #120c08); overflow: hidden; }
+  canvas { display: block; }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(innerWidth, innerHeight);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(35, innerWidth / innerHeight, 0.1, 100);
+camera.position.set(0, 0.5, 12);
+const controls = new OrbitControls(camera, renderer.domElement);
+controls.enableDamping = true;
+
+const key = new THREE.DirectionalLight(0xffffff, 1.5);
+key.position.set(3, 5, 6);
+scene.add(key);
+
+const loader = new THREE.TextureLoader();
+const tex = (url) => { const t = loader.load(url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; };
+
+// ---------- Tin can ----------
+// The photo was shot from above, so horizontal lines bow down: a line sits at
+// y = y0 + BOW*sqrt(1-xn²) + TILT*xn in the photo (measured on the English text baseline
+// and the bottom silhouette, both gave BOW≈87, TILT≈-11). Each column is shifted back.
+const BOW = 87, TILT = -11, CX = 364.5;
+// Clean body in the straightened frame: x 12..718, y 45..1655 (rims excluded; 3D rims replace them).
+const CROP = { x: 12, y: 45, w: 706, h: 1610 };
+const R = 1, H = 2 * R * CROP.h / CROP.w;
+const can = new THREE.Group();
+const gold = new THREE.MeshStandardMaterial({ color: 0xd6a85a, metalness: 1, roughness: 0.3 });
+
+// Crop the photo, then fade its left/right edges toward one per-row colour, so the
+// front copy's right edge and the back copy's left edge meet with identical pixels.
+function canTexture(img) {
+  const c = document.createElement('canvas');
+  c.width = CROP.w; c.height = CROP.h;
+  const g = c.getContext('2d');
+  for (let x = 0; x < CROP.w; x++) {
+    const xn = (CROP.x + x + 0.5 - CX) / CX;
+    const shift = BOW * Math.sqrt(Math.max(0, 1 - xn * xn)) + TILT * xn;
+    g.drawImage(img, CROP.x + x, CROP.y + shift, 1, CROP.h, x, 0, 1, CROP.h);
+  }
+  const d = g.getImageData(0, 0, CROP.w, CROP.h), px = d.data;
+  const FADE = Math.round(CROP.w * 0.12), S = 8; // sample columns just inside the fade
+  // Only copper pixels (R-B > 50) count as samples, so the grey nougat photo or black text
+  // never gets smeared across the seam; a running average smooths row-to-row noise.
+  const copper = (i) => px[i] - px[i + 2] > 50;
+  let target = null;
+  for (let y = 0; y < CROP.h; y++) {
+    const row = y * CROP.w * 4, l = row + (FADE + S) * 4, r = row + (CROP.w - 1 - FADE - S) * 4;
+    const samples = [l, r].filter(copper);
+    if (samples.length) {
+      const c = [0, 1, 2].map(k => samples.reduce((a, i) => a + px[i + k], 0) / samples.length);
+      target = target ? target.map((v, k) => v * 0.9 + c[k] * 0.1) : c;
+    }
+    if (!target) continue;
+    for (let x = 0; x < CROP.w; x++) {
+      const t = 1 - THREE.MathUtils.smoothstep(Math.min(x, CROP.w - 1 - x), 0, FADE);
+      if (!t) continue;
+      const i = row + x * 4;
+      for (let k = 0; k < 3; k++) px[i + k] += (target[k] - px[i + k]) * t;
+    }
+  }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+
+// Two halves, each showing the photo readably. The photo is an orthographic view of a
+// cylinder (edges compressed); u = sin(aθ)/sin(aπ/2) undoes most of that. a=1 would be the
+// exact inverse but stretches the edge columns to infinity at ±90°; a<1 caps the stretch.
+const A = 0.72;
+const img = new Image();
+img.src = 'can.webp';
+img.decode().then(() => {
+  const mat = new THREE.MeshStandardMaterial({ map: canTexture(img), metalness: 0.35, roughness: 0.4 });
+  for (const back of [false, true]) {
+    const geo = new THREE.CylinderGeometry(R, R, H, 128, 1, true, back ? Math.PI / 2 : -Math.PI / 2, Math.PI);
+    const pos = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const theta = Math.atan2(pos.getX(i), pos.getZ(i)); // 0 = facing this half's viewer
+      const local = back ? Math.PI - Math.abs(theta) : Math.abs(theta);
+      const s = Math.sign(back ? -pos.getX(i) : pos.getX(i));
+      uv.setX(i, 0.5 + 0.5 * s * Math.sin(A * local) / Math.sin(A * Math.PI / 2));
+    }
+    can.add(new THREE.Mesh(geo, mat));
+  }
+});
+
+// Lids + rolled rims
+for (const s of [1, -1]) {
+  const lid = new THREE.Mesh(new THREE.CircleGeometry(R * 0.98, 96), gold);
+  lid.rotation.x = -s * Math.PI / 2; lid.position.y = s * (H / 2 - 0.02);
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R + 0.01, 0.045, 16, 128), gold);
+  rim.rotation.x = Math.PI / 2; rim.position.y = s * H / 2;
+  can.add(lid, rim);
+}
+can.position.x = -1.6;
+scene.add(can);
+
+// ---------- Candy wrapper ----------
+// Pillow: a plane puffed in z, with crimped (flat) zigzag ends from the PNG's alpha.
+const W = 3.2, WH = W * 356 / 944;
+function pillow(sign) {
+  const g = new THREE.PlaneGeometry(W, WH, 120, 40);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) / W + 0.5, v = p.getY(i) / WH + 0.5;
+    const body = THREE.MathUtils.smoothstep(u, 0.07, 0.17) * THREE.MathUtils.smoothstep(1 - u, 0.07, 0.17);
+    p.setZ(i, sign * 0.28 * body * Math.pow(Math.max(0, Math.sin(Math.PI * v)), 0.6));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const wrapMat = new THREE.MeshStandardMaterial({ map: tex('wrapper.png'), alphaTest: 0.5, metalness: 0.4, roughness: 0.3 });
+const wrapper = new THREE.Group();
+const back = new THREE.Mesh(pillow(1), wrapMat);
+back.rotation.y = Math.PI; // same artwork on the back, reads correctly from behind
+wrapper.add(new THREE.Mesh(pillow(1), wrapMat), back);
+wrapper.position.set(1.9, -0.3, 0.5);
+wrapper.rotation.z = 0.12;
+scene.add(wrapper);
+
+addEventListener('resize', () => {
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+});
+
+renderer.setAnimationLoop((t) => {
+  t /= 1000;
+  can.rotation.y = Math.sin(t * 0.5) * 0.6;
+  wrapper.rotation.y = t * 0.6;
+  wrapper.position.y = -0.3 + Math.sin(t * 1.2) * 0.15;
+  controls.update();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

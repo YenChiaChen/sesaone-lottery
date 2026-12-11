@@ -1,0 +1,3 @@
+/* Noto Serif TC (SIL Open Font License), cut down to the characters index.html uses.
+   Added new wording to the page? Regenerate this subset, or the new characters fall back to the system serif. */
+@font-face { font-family: 'Noto Serif TC'; font-style: normal; font-weight: 500 900; font-display: block; src: url(noto-serif-tc-subset.woff2) format('woff2'); }

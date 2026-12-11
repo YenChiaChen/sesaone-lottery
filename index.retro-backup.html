@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>芝初 幸運糖果抽獎</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Bungee&family=Noto+Sans+TC:wght@500;900&display=swap" rel="stylesheet">
+<style>
+  :root { --gold: #f3c969; --gold-deep: #c8933a; --ink: #0b0906; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: radial-gradient(circle at 50% 40%, #3a2a1c, #120c08); font-family: 'Noto Sans TC', sans-serif; }
+  canvas { display: block; touch-action: none; }
+
+  #title { position: fixed; top: 22px; left: 0; right: 0; text-align: center; color: var(--gold); letter-spacing: .3em; font-weight: 900; font-size: 15px; pointer-events: none; }
+  #title b { font-family: Bungee, sans-serif; letter-spacing: .08em; font-size: 22px; display: block; }
+
+  #ui { position: fixed; left: 0; right: 0; bottom: 6vh; display: grid; justify-items: center; gap: 14px; pointer-events: none; }
+  #hint { margin: 0; color: #fff4d0; font-weight: 900; font-size: clamp(16px, 2.4vw, 22px); letter-spacing: .08em; text-shadow: 0 2px 12px #000; transition: opacity .3s; }
+  #meter { width: min(280px, 60vw); height: 10px; border: 2px solid var(--gold); border-radius: 99px; overflow: hidden; transition: opacity .3s; }
+  #meter i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--gold-deep), var(--gold)); }
+  .btn { pointer-events: auto; font: 900 16px 'Noto Sans TC', sans-serif; letter-spacing: .15em; color: var(--ink); background: var(--gold); border: 3px solid var(--ink); padding: 10px 26px; border-radius: 999px; box-shadow: 4px 4px 0 var(--ink); cursor: pointer; transition: transform .12s, box-shadow .12s; }
+  .btn:hover { transform: translate(-2px, -2px); box-shadow: 6px 6px 0 var(--ink); }
+  .btn:active { transform: translate(2px, 2px); box-shadow: 1px 1px 0 var(--ink); }
+  .hide { opacity: 0; pointer-events: none !important; }
+
+  /* ---------- prize reveal: black & gold retro pop ---------- */
+  #burst { position: fixed; inset: 0; display: grid; place-items: center; overflow: hidden; background: var(--ink);
+    clip-path: circle(0 at 50% 50%); pointer-events: none; visibility: hidden;
+    transition: clip-path .8s cubic-bezier(.2, .9, .2, 1), visibility 0s .8s; }
+  #burst.show { clip-path: circle(150% at 50% 50%); pointer-events: auto; visibility: visible;
+    transition: clip-path .8s cubic-bezier(.2, .9, .2, 1); }
+  .rays { position: absolute; left: 50%; top: 50%; width: 260vmax; height: 260vmax; margin: -130vmax 0 0 -130vmax;
+    background: repeating-conic-gradient(var(--gold-deep) 0 7.5deg, var(--ink) 7.5deg 15deg); animation: spin 24s linear infinite; }
+  .glow { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(255, 226, 150, .95), rgba(243, 201, 105, .35) 28%, transparent 55%); }
+  .dots { position: absolute; inset: 0; background: radial-gradient(circle, var(--ink) 34%, transparent 37%) 0 0 / 18px 18px;
+    -webkit-mask: radial-gradient(circle at 50% 50%, transparent 25%, #000 80%); mask: radial-gradient(circle at 50% 50%, transparent 25%, #000 80%); }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  .stage { position: relative; display: grid; justify-items: center; gap: 22px; text-align: center; }
+  .boom { font: 900 clamp(38px, 8vw, 80px)/1 'Noto Sans TC', sans-serif; color: var(--ink); background: var(--gold);
+    padding: 1.1em 1.3em; text-shadow: 3px 3px 0 #fff8e0; transform: scale(0) rotate(-25deg); }
+  .show .boom { animation: pop .7s .35s cubic-bezier(.2, 1.7, .4, 1) forwards; }
+  @keyframes pop { to { transform: scale(1) rotate(-6deg); } }
+
+  .ticketWrap { filter: drop-shadow(8px 8px 0 var(--ink)); opacity: 0; transform: translateY(60px) scale(.7); margin-top: -34px; }
+  .show .ticketWrap { animation: rise .7s .75s cubic-bezier(.2, 1.4, .4, 1) forwards; }
+  @keyframes rise { to { opacity: 1; transform: none; } }
+  .ticket { width: min(360px, 84vw); box-sizing: border-box; padding: 22px 34px; color: #1a1208;
+    background: linear-gradient(135deg, #fbe7ad, var(--gold-deep) 55%, #f6d88a);
+    -webkit-mask: radial-gradient(circle 16px at left center, #0000 98%, #000) left / 51% 100% no-repeat,
+                  radial-gradient(circle 16px at right center, #0000 98%, #000) right / 51% 100% no-repeat;
+    mask: radial-gradient(circle 16px at left center, #0000 98%, #000) left / 51% 100% no-repeat,
+          radial-gradient(circle 16px at right center, #0000 98%, #000) right / 51% 100% no-repeat; }
+  .ticket small { display: block; font-weight: 900; letter-spacing: .35em; font-size: 12px; }
+  .ticket b { display: block; font: 400 clamp(44px, 10vw, 64px)/1.1 Bungee, 'Noto Sans TC', sans-serif; margin-top: 8px; }
+  .ticket span { display: block; font-weight: 900; font-size: 20px; letter-spacing: .2em; }
+  .ticket hr { border: 0; border-top: 2px dashed #1a1208; margin: 14px 0 10px; opacity: .6; }
+  .ticket code { font: 400 18px Bungee, monospace; letter-spacing: .12em; }
+  .ticket em { display: block; font-style: normal; font-size: 12px; margin-top: 4px; opacity: .75; }
+  #again { opacity: 0; }
+  .show #again { animation: rise .5s 1.3s forwards; }
+
+  #confetti i { position: absolute; left: 50%; top: 50%; width: 10px; height: 16px; animation: fly var(--t) cubic-bezier(.1, .8, .3, 1) forwards; }
+  #confetti i:nth-child(3n) { border-radius: 50%; width: 12px; height: 12px; }
+  @keyframes fly { from { transform: translate(-50%, -50%); } to { transform: translate(var(--x), var(--y)) rotate(var(--r)); opacity: 0; } }
+
+  @media (prefers-reduced-motion: reduce) { .rays { animation: none; } }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+} }
+</script>
+</head>
+<body>
+<div id="title"><b>SESAONE</b>芝初 幸運糖果抽獎</div>
+<div id="ui">
+  <p id="hint">按住罐子，左右用力搖！</p>
+  <div id="meter"><i></i></div>
+  <button class="btn" id="shakeBtn">搖一搖</button>
+</div>
+<div id="burst" aria-live="polite">
+  <div class="rays"></div><div class="glow"></div><div class="dots"></div>
+  <div id="confetti"></div>
+  <div class="stage">
+    <div class="boom" id="boom">中獎啦！</div>
+    <div class="ticketWrap"><div class="ticket">
+      <small>芝初 · 幸運抽獎券</small>
+      <b id="prizeBig">NT$100</b>
+      <span id="prizeName">全館折價券</span>
+      <hr><code id="prizeCode">SESA-000000</code>
+      <em>結帳時輸入序號 · 30 天內有效</em>
+    </div></div>
+    <button class="btn" id="again">再抽一次</button>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const $ = (s) => document.querySelector(s);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const lerp = THREE.MathUtils.lerp;
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+const key = new THREE.DirectionalLight(0xffffff, 1.5);
+key.position.set(3, 5, 6);
+scene.add(key);
+const flash = new THREE.PointLight(0xffd27a, 0, 12);
+flash.position.set(0, 0, 5);
+scene.add(flash);
+
+// ---------- ambience: drifting gold dust + sparkle texture for the hover droplets ----------
+function glowTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 256;
+  const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.35, 'rgba(255,255,255,.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+  return new THREE.CanvasTexture(c);
+}
+// tiny bright core with a soft four-point flare, like a gacha card twinkle
+function sparkTexture() {
+  const c = document.createElement('canvas');
+  c.width = c.height = 128;
+  const x = c.getContext('2d');
+  const core = x.createRadialGradient(64, 64, 0, 64, 64, 22);
+  core.addColorStop(0, 'rgba(255,255,255,1)'); core.addColorStop(0.3, 'rgba(255,240,200,.8)'); core.addColorStop(1, 'rgba(255,220,150,0)');
+  x.fillStyle = core; x.fillRect(0, 0, 128, 128);
+  for (const [w, h] of [[128, 3], [3, 128]]) {
+    const g = w > h ? x.createLinearGradient(0, 0, 128, 0) : x.createLinearGradient(0, 0, 0, 128);
+    g.addColorStop(0, 'rgba(255,230,170,0)'); g.addColorStop(0.5, 'rgba(255,250,230,.9)'); g.addColorStop(1, 'rgba(255,230,170,0)');
+    x.fillStyle = g; x.fillRect(64 - w / 2, 64 - h / 2, w, h);
+  }
+  return new THREE.CanvasTexture(c);
+}
+const glowTex = glowTexture(), sparkTex = sparkTexture();
+const additive = { transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 };
+const DUST = 260, dustPos = new Float32Array(DUST * 3);
+for (let i = 0; i < DUST; i++) dustPos.set([(Math.random() - 0.5) * 18, (Math.random() - 0.5) * 11, -5 + Math.random() * 6], i * 3);
+const dustGeo = new THREE.BufferGeometry();
+dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ map: glowTex, color: 0xffd27a, size: 0.14, ...additive, opacity: 0.45 }));
+scene.add(dust);
+
+function fit() {
+  const a = innerWidth / innerHeight;
+  camera.aspect = a;
+  // keep the horizontal field of view on portrait screens so the candy grid still fits
+  camera.fov = a < 1 ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(20)) / a)) : 40;
+  camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+fit();
+addEventListener('resize', fit);
+
+// ---------- tiny tween engine ----------
+const ease = {
+  inOut: (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2),
+  out: (k) => 1 - Math.pow(1 - k, 3),
+  in: (k) => k * k * k,
+  back: (k) => 1 + 2.70158 * Math.pow(k - 1, 3) + 1.70158 * Math.pow(k - 1, 2),
+  lin: (k) => k,
+};
+const tweens = new Set();
+const tween = (ms, fn, e = ease.inOut) => new Promise((res) => tweens.add({ t0: performance.now(), ms, fn, e, res }));
+const wait = (ms) => tween(ms, () => {});
+function to(obj, props, ms, e) {
+  const from = {};
+  for (const k in props) from[k] = obj[k];
+  return tween(ms, (t) => { for (const k in props) obj[k] = lerp(from[k], props[k], t); }, e);
+}
+const rig = { pos: V(0, 0.5, 12), look: V(0, 0, 0) };
+function moveCam(pos, look, ms, e) {
+  const p0 = rig.pos.clone(), l0 = rig.look.clone();
+  return tween(ms, (k) => { rig.pos.lerpVectors(p0, pos, k); rig.look.lerpVectors(l0, look, k); }, e);
+}
+
+// ---------- tin can (same model as model.html, plus a removable lid and an interior) ----------
+const BOW = 87, TILT = -11, CX = 364.5;
+const CROP = { x: 12, y: 45, w: 706, h: 1610 };
+const R = 1, H = 2 * R * CROP.h / CROP.w;
+const can = new THREE.Group();
+scene.add(can);
+const gold = new THREE.MeshStandardMaterial({ color: 0xd6a85a, metalness: 1, roughness: 0.3 });
+
+function canTexture(img) {
+  const c = document.createElement('canvas');
+  c.width = CROP.w; c.height = CROP.h;
+  const g = c.getContext('2d');
+  for (let x = 0; x < CROP.w; x++) {
+    const xn = (CROP.x + x + 0.5 - CX) / CX;
+    const shift = BOW * Math.sqrt(Math.max(0, 1 - xn * xn)) + TILT * xn;
+    g.drawImage(img, CROP.x + x, CROP.y + shift, 1, CROP.h, x, 0, 1, CROP.h);
+  }
+  const d = g.getImageData(0, 0, CROP.w, CROP.h), px = d.data;
+  const FADE = Math.round(CROP.w * 0.12), S = 8;
+  const copper = (i) => px[i] - px[i + 2] > 50;
+  let target = null;
+  for (let y = 0; y < CROP.h; y++) {
+    const row = y * CROP.w * 4, l = row + (FADE + S) * 4, r = row + (CROP.w - 1 - FADE - S) * 4;
+    const samples = [l, r].filter(copper);
+    if (samples.length) {
+      const c = [0, 1, 2].map((k) => samples.reduce((a, i) => a + px[i + k], 0) / samples.length);
+      target = target ? target.map((v, k) => v * 0.9 + c[k] * 0.1) : c;
+    }
+    if (!target) continue;
+    for (let x = 0; x < CROP.w; x++) {
+      const t = 1 - THREE.MathUtils.smoothstep(Math.min(x, CROP.w - 1 - x), 0, FADE);
+      if (!t) continue;
+      const i = row + x * 4;
+      for (let k = 0; k < 3; k++) px[i + k] += (target[k] - px[i + k]) * t;
+    }
+  }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+const A = 0.72;
+const canImg = new Image();
+canImg.src = 'can.webp';
+canImg.decode().then(() => {
+  const mat = new THREE.MeshStandardMaterial({ map: canTexture(canImg), metalness: 0.35, roughness: 0.4 });
+  for (const back of [false, true]) {
+    const geo = new THREE.CylinderGeometry(R, R, H, 128, 1, true, back ? Math.PI / 2 : -Math.PI / 2, Math.PI);
+    const pos = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const theta = Math.atan2(pos.getX(i), pos.getZ(i));
+      const local = back ? Math.PI - Math.abs(theta) : Math.abs(theta);
+      const s = Math.sign(back ? -pos.getX(i) : pos.getX(i));
+      uv.setX(i, 0.5 + 0.5 * s * Math.sin(A * local) / Math.sin(A * Math.PI / 2));
+    }
+    can.add(new THREE.Mesh(geo, mat));
+  }
+});
+const innerMat = new THREE.MeshStandardMaterial({ color: 0x5a3e1c, metalness: 0.9, roughness: 0.35 });
+can.add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.985, R * 0.985, H, 64, 1, true), innerMat.clone()));
+can.children.at(-1).material.side = THREE.BackSide;
+const innerFloor = new THREE.Mesh(new THREE.CircleGeometry(R * 0.985, 64), innerMat);
+innerFloor.rotation.x = -Math.PI / 2; innerFloor.position.y = -H / 2 + 0.03;
+const bottom = new THREE.Mesh(new THREE.CircleGeometry(R * 0.98, 96), gold);
+bottom.rotation.x = Math.PI / 2; bottom.position.y = -H / 2 + 0.02;
+can.add(innerFloor, bottom);
+for (const s of [1, -1]) {
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R + 0.01, 0.045, 16, 128), gold);
+  rim.rotation.x = Math.PI / 2; rim.position.y = s * H / 2;
+  can.add(rim);
+}
+const lid = new THREE.Group();
+const lidCap = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.04, R * 1.04, 0.16, 96), gold);
+lidCap.position.y = 0.06;
+const lidLip = new THREE.Mesh(new THREE.TorusGeometry(R * 1.04, 0.04, 12, 128), gold);
+lidLip.rotation.x = Math.PI / 2; lidLip.position.y = -0.02;
+lid.add(lidCap, lidLip);
+lid.position.y = H / 2;
+can.add(lid);
+const glow = new THREE.PointLight(0xffc860, 0, 7);
+glow.position.y = H / 2 - 0.5;
+can.add(glow);
+
+// ---------- candy: wrapper flap (peels open) + back + nougat block inside ----------
+const loader = new THREE.TextureLoader();
+const wrapTex = loader.load('wrapper.png');
+wrapTex.colorSpace = THREE.SRGBColorSpace; wrapTex.anisotropy = 8;
+const W = 3.2, WH = W * 356 / 944;
+function pillow() {
+  const g = new THREE.PlaneGeometry(W, WH, 120, 40);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) / W + 0.5, v = p.getY(i) / WH + 0.5;
+    const body = THREE.MathUtils.smoothstep(u, 0.07, 0.17) * THREE.MathUtils.smoothstep(1 - u, 0.07, 0.17);
+    p.setZ(i, 0.28 * body * Math.pow(Math.max(0, Math.sin(Math.PI * v)), 0.6));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const pillowGeo = pillow();
+pillowGeo.translate(0, -WH / 2, 0); // hinge at the top edge so the flap can peel open
+const wrapMat = new THREE.MeshStandardMaterial({ map: wrapTex, alphaTest: 0.5, metalness: 0.4, roughness: 0.3 });
+// inside of the wrapper: darker foil, same cut-out edge
+const foilMat = new THREE.MeshStandardMaterial({ map: wrapTex, alphaTest: 0.5, color: 0x8a8a8a, metalness: 1, roughness: 0.2, side: THREE.BackSide });
+
+function nougatTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#4a4446'; x.fillRect(0, 0, 512, 256);
+  const cols = ['#1c1a1b', '#2c2829', '#8a7d70', '#c9b8a0', '#5b5355'];
+  for (let i = 0; i < 1600; i++) {
+    x.fillStyle = cols[i % cols.length];
+    x.beginPath();
+    x.ellipse(Math.random() * 512, Math.random() * 256, 2 + Math.random() * 3.5, 1 + Math.random() * 1.6, Math.random() * 3, 0, 7);
+    x.fill();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+const nougatGeo = new THREE.BoxGeometry(W * 0.5, WH * 0.5, 0.28);
+const nougatMat = new THREE.MeshStandardMaterial({ map: nougatTexture(), roughness: 0.75 });
+
+function makeCandy() {
+  const g = new THREE.Group();
+  const flap = new THREE.Group();
+  flap.position.y = WH / 2;
+  flap.add(new THREE.Mesh(pillowGeo, wrapMat), new THREE.Mesh(pillowGeo, foilMat));
+  const back = new THREE.Group();
+  back.rotation.y = Math.PI;
+  back.add(new THREE.Mesh(pillowGeo, wrapMat), new THREE.Mesh(pillowGeo, foilMat));
+  back.children.forEach((m) => (m.position.y = WH / 2));
+  const nougat = new THREE.Mesh(nougatGeo, nougatMat);
+  // sparkle droplets scattered around the outline; they rise, twinkle and fade on a loop
+  const sparks = new THREE.Group();
+  for (let i = 0; i < 28; i++) {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkTex, color: i % 3 ? 0xffd88a : 0xffffff, ...additive }));
+    const a = Math.random() * Math.PI * 2, r = 0.85 + Math.random() * 0.35;
+    s.userData = { x: Math.cos(a) * W * 0.5 * r, y: Math.sin(a) * WH * 0.75 * r, z: 0.1 + Math.random() * 0.4,
+      speed: 0.35 + Math.random() * 0.4, phase: Math.random(), size: 0.4 + Math.random() * 0.5 };
+    sparks.add(s);
+  }
+  g.add(flap, back, nougat, sparks);
+  g.userData = { flap, back, nougat, sparks, h: 0, d: 0 };
+  return g;
+}
+
+// ---------- prizes ----------
+// ponytail: drawn in the browser for the demo. A real lottery must draw (and record) on the
+// server, otherwise anyone can reroll or forge a prize from devtools.
+const PRIZES = [
+  { big: 'NT$300', name: '全館折價券', w: 1 },
+  { big: 'NT$100', name: '全館折價券', w: 4 },
+  { big: 'NT$50', name: '折價券', w: 6 },
+  { big: '9 折', name: '單筆訂單優惠', w: 5 },
+  { big: '免運', name: '免運費券', w: 5 },
+  { big: '買一送一', name: '牛軋糖隨手包', w: 2 },
+];
+function drawPrize() {
+  let r = Math.random() * PRIZES.reduce((a, p) => a + p.w, 0);
+  return PRIZES.find((p) => (r -= p.w) < 0) ?? PRIZES[0];
+}
+const code = () => 'SESA-' + Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[b % 32]).join('');
+
+// starburst outline for the "中獎啦" badge
+$('#boom').style.clipPath = 'polygon(' + Array.from({ length: 32 }, (_, i) => {
+  const a = (i / 32) * Math.PI * 2, r = i % 2 ? 36 : 50;
+  return `${50 + Math.cos(a) * r}% ${50 + Math.sin(a) * r}%`;
+}).join(',') + ')';
+
+// ---------- flow ----------
+let state = 'idle', energy = 0, drag = null, quake = 0, candies = [], hover = null;
+const hint = (t) => { $('#hint').textContent = t; $('#hint').classList.toggle('hide', !t); };
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), mouse = new THREE.Vector2();
+function hit(e, objs) {
+  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  return ray.intersectObjects(objs, true)[0];
+}
+const candyOf = (h) => h && candies.find((c) => { let o = h.object; while (o && o !== c) o = o.parent; return o === c; });
+
+function addEnergy(v) {
+  energy = Math.min(1, energy + v);
+  $('#meter i').style.width = energy * 100 + '%';
+  if (energy >= 1 && state === 'idle') play();
+}
+
+const cvs = renderer.domElement;
+cvs.addEventListener('pointerdown', (e) => {
+  if (state === 'idle' && hit(e, [can])) {
+    drag = { x0: e.clientX, tilt: 0 };
+    cvs.setPointerCapture(e.pointerId);
+    // iOS asks for motion permission only inside a user gesture
+    if (window.DeviceMotionEvent?.requestPermission) DeviceMotionEvent.requestPermission().catch(() => {});
+  } else if (state === 'pick') {
+    const c = candyOf(hit(e, candies));
+    if (c) openCandy(c);
+  }
+});
+cvs.addEventListener('pointermove', (e) => {
+  mouse.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  if (drag) {
+    drag.tilt = THREE.MathUtils.clamp(-(e.clientX - drag.x0) * 0.004, -0.6, 0.6);
+    addEnergy(Math.abs(e.movementX) / 1800);
+    quake = Math.max(quake, Math.min(0.08, Math.abs(e.movementX) * 0.002));
+  }
+  if (state === 'idle') cvs.style.cursor = drag ? 'grabbing' : hit(e, [can]) ? 'grab' : '';
+  if (state === 'pick') { hover = candyOf(hit(e, candies)); cvs.style.cursor = hover ? 'pointer' : ''; }
+});
+addEventListener('pointerup', () => (drag = null));
+addEventListener('devicemotion', (e) => {
+  const a = e.accelerationIncludingGravity;
+  if (!a || state !== 'idle') return;
+  const m = Math.abs(a.x) + Math.abs(a.y) + Math.abs(a.z);
+  if (m > 30) { addEnergy((m - 30) / 120); quake = 0.06; }
+});
+$('#shakeBtn').onclick = () => state === 'idle' && play();
+$('#again').onclick = reset;
+
+async function play() {
+  state = 'busy'; drag = null; cvs.style.cursor = '';
+  hint(''); $('#meter').classList.add('hide'); $('#shakeBtn').classList.add('hide');
+
+  // 1. shake hard
+  await tween(1000, (k) => {
+    const a = (1 - k) * 0.4;
+    can.rotation.z = Math.sin(k * 70) * a;
+    can.position.x = Math.sin(k * 53) * a * 0.5;
+    quake = 0.06 * (1 - k);
+  }, ease.lin);
+
+  // 2. fly the camera up to the lid
+  await Promise.all([
+    moveCam(V(0, H / 2 + 2.6, 3.4), V(0, H / 2, 0), 1300),
+    to(can.rotation, { y: 0, z: 0 }, 600), to(can.position, { x: 0, y: 0 }, 600),
+  ]);
+
+  // 3. lid rattles, then pops off; gold light spills out
+  await tween(450, (k) => { lid.position.y = H / 2 + Math.abs(Math.sin(k * Math.PI * 4)) * 0.07; lid.rotation.z = Math.sin(k * 40) * 0.04; }, ease.lin);
+  tween(700, (k) => (glow.intensity = k * 30), ease.out);
+  quake = 0.08;
+  await tween(800, (k) => {
+    lid.position.set(k * 2.4, H / 2 + k * 3.6 - k * k * 1.4, -k * 1.6);
+    lid.rotation.set(-k * 2.2, 0, -k * 3);
+  }, ease.out);
+  lid.visible = false;
+  await wait(200);
+
+  // 4. pull back while the can tips over. The can sits far back (z=-2.5) and the candies land
+  // in front (z=0.5), so every flight path leaves the can before it can cross the can body.
+  await Promise.all([
+    moveCam(V(0, 0.6, 11), V(0, 0.2, 0), 1300),
+    to(can.position, { x: -2.4, y: 2.4, z: -2.5 }, 1300),
+    to(can.rotation, { z: -1.95 }, 1300),
+  ]);
+  hint('嘩啦啦——');
+  can.updateMatrixWorld();
+  const mouth = can.localToWorld(V(0, H / 2 - 0.4, 0)); // just inside the rim
+  const axis = can.localToWorld(V(0, H / 2 + 1, 0)).sub(can.localToWorld(V(0, H / 2, 0))).normalize();
+  const exitAngle = Math.atan2(axis.y, axis.x);
+  const slots = [[-1.9, 0], [0, 0], [1.9, 0], [-1.9, -1.5], [0, -1.5], [1.9, -1.5]].map(([x, y]) => V(x, y, 0.5));
+  const landings = [];
+  const TAU = Math.PI * 2, { smoothstep } = THREE.MathUtils;
+  for (const [i, slot] of slots.sort(() => Math.random() - 0.5).entries()) {
+    const c = makeCandy();
+    c.userData.slot = slot; c.userData.i = i;
+    scene.add(c); candies.push(c);
+    // Bezier: shoot straight out along the can's axis, then arc up, forward and down to the slot
+    const ctrl = mouth.clone().addScaledVector(axis, 2.2).add(V(0, 1, 1.6));
+    // whole turns, so the candy lands facing the camera; no tumbling while still in the can
+    const turns = V(TAU * (1 + (i % 2)), 0, TAU * (i % 3 ? 1 : -1));
+    landings.push(tween(1100, (k) => {
+      c.position.set(0, 0, 0).addScaledVector(mouth, (1 - k) ** 2).addScaledVector(ctrl, 2 * k * (1 - k)).addScaledVector(slot, k * k);
+      const s = smoothstep(k, 0.18, 1);
+      c.rotation.set(turns.x * s, 0, lerp(exitAngle, 0, s) + turns.z * s);
+      c.scale.setScalar(lerp(0.35, 0.55, smoothstep(k, 0.1, 0.35)));
+    }, ease.out).then(() => tween(320, (k) => {
+      c.position.y = slot.y + Math.sin(k * Math.PI) * 0.12; // little landing hop
+      c.scale.y = 0.55 * (1 - Math.sin(k * Math.PI * 2) * 0.06);
+    }, ease.lin)));
+    tween(160, (k) => (can.rotation.z = -1.95 + Math.sin(k * Math.PI) * 0.05), ease.lin); // recoil per candy
+    await wait(170);
+  }
+  await Promise.all(landings);
+
+  // 5. the can leaves, camera settles on the candies
+  tween(500, (k) => (glow.intensity = 30 * (1 - k)));
+  await Promise.all([
+    to(can.position, { x: -8, y: 6 }, 800, ease.in),
+    moveCam(V(0, -0.2, 9.5), V(0, -0.75, 0), 1000),
+  ]);
+  can.visible = false;
+  state = 'pick';
+  hint('選一顆糖果，打開看看！');
+}
+
+async function openCandy(c) {
+  state = 'busy'; hover = null; cvs.style.cursor = ''; hint('');
+  candies.forEach((o) => (o.userData.sparks.visible = false));
+  for (const o of candies) {
+    if (o === c) continue;
+    const y0 = o.position.y, s0 = o.scale.x, spin = (Math.random() - 0.5) * 6;
+    tween(700, (k) => { o.position.y = y0 - k * k * 6; o.rotation.z = spin * k; o.scale.setScalar(s0 * (1 - k)); }, ease.lin);
+  }
+  const front = rig.look.clone().add(V(0, 0.2, 3.2));
+  await Promise.all([
+    to(c.position, { x: front.x, y: front.y, z: front.z }, 900),
+    to(c.rotation, { x: 0, y: 0, z: 0 }, 900),
+    to(c.scale, { x: 0.9, y: 0.9, z: 0.9 }, 900, ease.back),
+  ]);
+  // build-up wobble
+  await tween(800, (k) => { c.rotation.z = Math.sin(k * 50) * 0.12 * k; c.position.x = front.x + Math.sin(k * 61) * 0.05 * k; }, ease.lin);
+  c.rotation.z = 0;
+
+  // peel: front flap flips up toward the camera, back drops away, nougat comes forward
+  const { flap, back, nougat } = c.userData;
+  quake = 0.1;
+  tween(500, (k) => (flash.intensity = 60 * Math.sin(k * Math.PI)), ease.lin);
+  await Promise.all([
+    tween(800, (k) => { flap.rotation.x = -k * 2.8; flap.position.set(0, WH / 2 + k * 1.6, k * 0.8); }, ease.out),
+    tween(800, (k) => { back.position.set(0, -k * 3, -k); back.rotation.x = k * 1.6; }, ease.in),
+    tween(800, (k) => { nougat.position.z = k * 0.6; nougat.scale.setScalar(1 + k * 0.5); nougat.rotation.x = Math.sin(k * Math.PI) * 0.5; }, ease.out),
+  ]);
+  await tween(700, (k) => { nougat.rotation.y = k * Math.PI * 2; flash.intensity = 80 * k; }, ease.in);
+  showPrize();
+}
+
+function showPrize() {
+  const p = drawPrize();
+  $('#prizeBig').textContent = p.big;
+  $('#prizeName').textContent = p.name;
+  $('#prizeCode').textContent = code();
+  const box = $('#confetti');
+  box.replaceChildren(...Array.from({ length: 90 }, (_, i) => {
+    const s = document.createElement('i'), a = Math.random() * Math.PI * 2, d = 25 + Math.random() * 60;
+    s.style.cssText = `--x:${Math.cos(a) * d}vmax;--y:${Math.sin(a) * d}vmax;--r:${Math.random() * 1440 - 720}deg;--t:${1 + Math.random() * 1.4}s;background:${['#f3c969', '#fff4d0', '#0b0906', '#c8933a'][i % 4]}`;
+    return s;
+  }));
+  $('#burst').classList.add('show');
+  state = 'done';
+}
+
+async function reset() {
+  $('#burst').classList.remove('show');
+  candies.forEach((c) => scene.remove(c));
+  candies = [];
+  flash.intensity = 0; glow.intensity = 0;
+  lid.visible = true; lid.position.set(0, H / 2, 0); lid.rotation.set(0, 0, 0);
+  can.visible = true; can.rotation.set(0, 0, 0); can.position.set(0, -9, 0);
+  rig.pos.set(0, 0.5, 12); rig.look.set(0, 0, 0);
+  energy = 0; $('#meter i').style.width = '0';
+  state = 'busy';
+  await to(can.position, { y: 0 }, 900, ease.back);
+  state = 'idle';
+  hint('按住罐子，左右用力搖！');
+  $('#meter').classList.remove('hide'); $('#shakeBtn').classList.remove('hide');
+}
+
+const par = new THREE.Vector3();
+renderer.setAnimationLoop((now) => {
+  const time = now / 1000;
+  for (const tw of tweens) {
+    const k = Math.min(1, (now - tw.t0) / tw.ms);
+    tw.fn(tw.e(k));
+    if (k === 1) { tweens.delete(tw); tw.res(); }
+  }
+  if (state === 'idle') {
+    can.rotation.y = Math.sin(time * 0.6) * 0.35;
+    can.rotation.z = lerp(can.rotation.z, drag ? drag.tilt : 0, 0.25);
+    can.position.y = Math.sin(time * 1.4) * 0.06;
+  }
+  if (state === 'pick') {
+    for (const c of candies) {
+      const u = c.userData, s = u.slot;
+      u.h = lerp(u.h, c === hover ? 1 : 0, 0.15);
+      u.d = lerp(u.d, hover && c !== hover ? 1 : 0, 0.1); // the others step back a little
+      c.position.set(s.x, s.y + Math.sin(time * 2 + u.i) * 0.06 + u.h * 0.25, s.z + u.h * 1.0 - u.d * 0.3);
+      // hovered candy turns toward the cursor
+      c.rotation.set(-mouse.y * 0.35 * u.h, Math.sin(time * 0.9 + u.i) * 0.3 * (1 - u.h) + mouse.x * 0.5 * u.h, Math.sin(time * 1.3 + u.i) * 0.05 * (1 - u.h));
+      c.scale.setScalar(0.55 * (1 + u.h * 0.18 - u.d * 0.06));
+      // faint shimmer at rest, full breathing droplets on hover
+      const level = 0.15 + u.h * 0.85 - u.d * 0.15;
+      for (const sp of u.sparks.children) {
+        const d = sp.userData, life = (time * d.speed + d.phase) % 1, breath = Math.sin(Math.PI * life);
+        sp.position.set(d.x, d.y + life * 0.5, d.z);
+        sp.material.opacity = level * breath ** 1.5;
+        sp.scale.setScalar(d.size * (0.4 + 0.6 * breath) * (0.85 + 0.15 * Math.sin(time * 9 + d.phase * 20)));
+      }
+    }
+  }
+  for (let i = 0; i < DUST; i++) {
+    const y = dustPos[i * 3 + 1] + 0.004 * (0.5 + (i % 5) / 5);
+    dustPos[i * 3 + 1] = y > 5.5 ? -5.5 : y;
+  }
+  dustGeo.attributes.position.needsUpdate = true;
+  camera.position.copy(rig.pos).add(par.set(mouse.x * 0.3, mouse.y * 0.2, 0));
+  if (quake > 0.001) {
+    camera.position.x += (Math.random() - 0.5) * quake;
+    camera.position.y += (Math.random() - 0.5) * quake;
+    quake *= 0.9;
+  }
+  camera.lookAt(rig.look);
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

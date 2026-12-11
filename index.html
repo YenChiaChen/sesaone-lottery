@@ -1,0 +1,1009 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>芝初 芝麻開門 好運上門</title>
+<!-- everything is served from this folder: booth Wi-Fi is not to be trusted -->
+<link href="fonts/fonts.css" rel="stylesheet">
+<style>
+  :root { --ground: #e7e5e0; --tone: #d9d6cf; --ink: #141210; --copper: #b5713a; --paper: #faf9f6; }
+  html, body { margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none; background: var(--ground); color: var(--ink); transition: background-color .7s;
+    font-family: 'Noto Serif TC', serif; font-weight: 500; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+  /* the big prize turns the whole field copper */
+  html.jackpot, html.jackpot body { background: var(--copper); }
+  canvas { display: block; position: fixed; inset: 0; touch-action: none; transition: filter .9s; }
+  canvas.dim { filter: blur(9px); } /* depth of field: the table stays behind the slip, out of focus */
+  button { font: 700 clamp(22px, 3.4vh, 30px) 'Noto Serif TC', serif; color: var(--paper); background: var(--ink); border: 0; border-radius: 0;
+    padding: .8em 2.1em; cursor: pointer; transition: transform .12s; }
+  button:active { transform: scale(.96); }
+  button.quiet { background: var(--tone); color: var(--ink); font-size: clamp(18px, 2.6vh, 22px); padding: .8em 1.6em; }
+  .screen { position: fixed; inset: 0; pointer-events: none; transition: opacity .5s, transform .7s cubic-bezier(.3, 0, .2, 1); }
+  .screen.off { opacity: 0; }
+  .screen.off * { pointer-events: none !important; }
+  .screen button { pointer-events: auto; }
+
+  /* home: vertical couplet on the left, the prizes take turns beside it, the can fills the right */
+  #home { display: grid; grid-template-columns: auto 1fr; align-content: start; align-items: stretch; gap: 3.5vw; padding: 3.5vh 4.5vw 6vh; box-sizing: border-box; }
+  #home.off { transform: translateX(-12vw); }
+  #home h1 { margin: 0; writing-mode: vertical-rl; font-weight: 900; font-size: min(21.5vh, 14vw); line-height: 1.12; letter-spacing: .02em; }
+  #home .info { display: flex; flex-direction: column; justify-content: space-between; align-items: flex-start; padding-top: 2.5vh; max-width: 30vw; }
+  #home .lure { margin: 0 0 .3em; font-weight: 700; font-size: clamp(20px, 3.1vh, 26px); }
+  #ticker b { display: block; font-weight: 900; font-size: min(12vh, 7.6vw); line-height: 1.05; letter-spacing: -.01em; color: var(--copper); white-space: nowrap; }
+  #ticker span { display: block; margin-top: .25em; font-weight: 700; font-size: clamp(20px, 3.1vh, 26px); }
+  #ticker.in > * { animation: tick .7s cubic-bezier(.2, 1, .3, 1) both; }
+  #ticker.in span { animation-delay: .07s; }
+  @keyframes tick { from { opacity: 0; transform: translateY(40%); } }
+
+  #play h2 { position: absolute; left: 4.5vw; top: 4.5vh; margin: 0; font-weight: 900; font-size: min(9vh, 8vw); line-height: 1.3; white-space: pre-line; }
+  /* a band of the ground colour under the hint, so seeds on the table never run through the letters */
+  #hint { background: var(--ground); padding: 0 .2em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+  #meter { position: absolute; left: 0; right: 0; bottom: 0; height: 28px; background: var(--tone); transition: opacity .3s; }
+  #meter i { display: block; height: 100%; width: 0; background: var(--copper); }
+  #helpBtn { position: absolute; right: 4.5vw; bottom: calc(28px + 5vh); transition: opacity .3s; }
+  /* a fingertip that shows the drag, until someone does it */
+  #ghost { position: absolute; left: 50%; top: 52%; width: 88px; height: 88px; margin: -44px; border-radius: 50%; background: var(--ink); opacity: .8;
+    animation: swipe 1.5s cubic-bezier(.45, 0, .55, 1) infinite alternate; transition: opacity .4s; }
+  #ghost::after { content: ''; position: absolute; inset: 30px; border-radius: 50%; background: var(--paper); }
+  #ghost.gone { opacity: 0; }
+  @keyframes swipe { from { transform: translateX(-17vw) scale(.92); } to { transform: translateX(17vw) scale(.92); } }
+  .gone { opacity: 0; pointer-events: none !important; }
+
+  /* title card: the slogan lands in beats, on the lid pop, the landing and the big prize */
+  #card { position: fixed; right: 6vw; top: 50%; writing-mode: vertical-rl; font-weight: 900; font-size: min(21vh, 18vw); line-height: 1; white-space: nowrap;
+    pointer-events: none; opacity: 0; transform: translateY(-50%); }
+  #card.play { animation: card 1.5s cubic-bezier(.2, .8, .2, 1) both; }
+  @keyframes card { 0% { opacity: 0; transform: translateY(-38%); } 18%, 70% { opacity: 1; transform: translateY(-50%); } 100% { opacity: 0; transform: translateY(-58%); } }
+
+  /* result: a printed fortune slip that flies out of the candy, then the rank is stamped on it */
+  #result { display: flex; align-items: center; justify-content: center; gap: 7vw; padding: 4vh 5vw; box-sizing: border-box; }
+  #result.screen { transition: opacity .15s; } /* the slip must be there at once, where the 3D packet was */
+  .slip { position: relative; width: min(330px, 30vw, 40vh); transform: rotate(3deg); perspective: 1600px; transform-style: preserve-3d;
+    transition: transform .9s cubic-bezier(.2, 1.1, .3, 1), opacity .12s; }
+  #result.off .slip { transform: translate(var(--fx, 0), var(--fy, 70vh)) scale(var(--fs, .1)) rotate(var(--fr, -28deg)); opacity: 0; }
+  /* folded in three like a letter: the bottom third folds up, the top folds down over it; unfolding is the reverse */
+  .slip .tpl { visibility: hidden; }
+  .fold { position: absolute; left: 0; right: 0; height: 33.334%; transform-style: preserve-3d; transition: transform .62s cubic-bezier(.3, .9, .3, 1.06); }
+  .fold.top { top: 0; transform-origin: 50% 100%; }
+  .fold.mid { top: 33.333%; }
+  .fold.bot { top: 66.666%; transform-origin: 50% 0; transition-delay: .42s; }
+  .slip.folded .fold { transition-delay: 0s; }
+  .slip.folded .fold.top { transform: rotateX(-180deg) translateZ(-3px); }
+  .slip.folded .fold.bot { transform: rotateX(180deg) translateZ(-1.5px); }
+  .fold > div { position: absolute; inset: 0; overflow: hidden; background: var(--paper); -webkit-backface-visibility: hidden; backface-visibility: hidden; }
+  /* the paper's shadow is one flat shape on the table, not a shadow per flap: a flap's own shadow vanished
+     while it was edge-on and came back after it landed, which read as a shadow running late.
+     It grows upward with the top flap and downward with the bottom one, on the same curve and delay. */
+  .shade { position: absolute; left: 0; right: 0; top: 0; bottom: 0; transform: translateZ(-4px);
+    box-shadow: 10px 14px 18px rgba(20, 18, 16, .2); /* taste-skill-ignore: a sheet of paper lying on the table */
+    transition: top .62s cubic-bezier(.3, .9, .3, 1.06), bottom .62s cubic-bezier(.3, .9, .3, 1.06) .42s; }
+  .slip.folded .shade { top: 33.333%; bottom: 33.333%; transition-delay: 0s; }
+  .fold > .back { transform: rotateX(180deg); background: #f1eee8; display: flex; align-items: center; justify-content: center; }
+  .fold > .back img { height: 46%; }
+  .fold .front > .sheet { position: absolute; left: 0; right: 0; top: 0; }
+  .fold.mid .front > .sheet { top: -100%; }
+  .fold.bot .front > .sheet { top: -200%; }
+  .slip .face { position: relative; }
+  .slip header { display: flex; align-items: center; justify-content: center; gap: .5em; font-weight: 700; font-size: clamp(16px, 2.6vh, 22px); padding: 1em 0 .6em; }
+  .slip header img { height: 2.2em; }
+  .slip .cols { writing-mode: vertical-rl; height: min(46vh, 400px); width: fit-content; margin: 0 auto; white-space: nowrap; padding-left: 18%; }
+  .slip .cols > * { margin: 0 0 0 .35em; }
+  .slip .no { font-weight: 900; font-size: min(6.6vh, 56px); line-height: 1.15; }
+  .slip .verse { font-size: clamp(15px, 2.5vh, 21px); line-height: 1.35; }
+  .stamp { position: absolute; left: 9%; bottom: 4%; writing-mode: vertical-rl; background: var(--copper); color: var(--paper); font-weight: 900;
+    font-size: min(5.4vh, 44px); line-height: 1.05; padding: .22em .14em; transform: rotate(-8deg); }
+  .slip:not(.open) .stamp { opacity: 0; }
+  .slip.open .stamp { animation: stamp .42s 1.05s cubic-bezier(.5, 0, .7, .4) both; }
+  @keyframes stamp { 0% { opacity: 0; transform: scale(3) rotate(-22deg); } 80% { opacity: 1; transform: scale(.94) rotate(-8deg); } 100% { opacity: 1; transform: scale(1) rotate(-8deg); } }
+  .slip .prize { background: var(--copper); color: var(--paper); text-align: center; padding: .7em 0 1em; margin-top: 1em; transition: background-color .7s; }
+  html.jackpot .slip .prize { background: var(--ink); }
+  .slip .prize b { display: block; font-weight: 900; font-size: min(8vh, 68px); line-height: 1.2; }
+  .slip .prize span { font-weight: 700; font-size: clamp(18px, 3vh, 26px); }
+  #result .say h2 { margin: 0 0 .35em; font-weight: 900; font-size: min(9.5vh, 6vw); line-height: 1.22; white-space: pre-line; }
+  #result .say p { margin: 0 0 1.4em; font-size: clamp(20px, 3.1vh, 26px); line-height: 1.6; }
+  #result .say small { display: block; margin-top: 1.2em; font-size: clamp(18px, 2.6vh, 22px); }
+  /* the right column follows the stamp in, one part after another */
+  #result .say > * { transition: opacity .45s, transform .7s cubic-bezier(.2, 1, .3, 1); }
+  #result .say > :nth-child(1) { transition-delay: 2.35s; } #result .say > :nth-child(2) { transition-delay: 2.45s; }
+  #result .say > :nth-child(3) { transition-delay: 2.55s; } #result .say > :nth-child(4) { transition-delay: 2.65s; }
+  #result.off .say > * { opacity: 0; transform: translateY(28px); transition: none; }
+  /* staff redeem: hold, and the button fills */
+  #doneBtn { position: relative; overflow: hidden; }
+  #doneBtn span { position: relative; }
+  #doneBtn::before { content: ''; position: absolute; inset: 0; background: var(--copper); transform: scaleX(0); transform-origin: left; transition: transform .15s; }
+  html.jackpot #doneBtn::before { background: var(--paper); }
+  html.jackpot #doneBtn.hold span { color: var(--ink); }
+  #doneBtn.hold::before { transform: scaleX(1); transition: transform .9s linear; }
+
+  @media (orientation: portrait) {
+    #home h1 { font-size: min(13vh, 20vw); }
+    #home .info { max-width: none; }
+    #result { flex-direction: column; gap: 3vh; }
+    #result .say { text-align: center; }
+    #result .say h2 { font-size: min(6vh, 11vw); }
+    .slip .cols { height: min(30vh, 400px); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #ticker.in > *, #ghost, .slip.open .stamp { animation: none; }
+  }
+</style>
+<script type="importmap">
+{ "imports": {
+  "three": "./vendor/three.module.js",
+  "three/addons/": "./vendor/addons/"
+} }
+</script>
+</head>
+<body>
+<section class="screen" id="home">
+  <h1>芝麻開門<br>好運上門</h1>
+  <div class="info">
+    <div>
+      <p class="lure">人人有獎，你可能抽到</p>
+      <div id="ticker"><b>NT$300</b><span>全館折價券</span></div>
+    </div>
+    <div>
+      <button id="startBtn">開始搖</button>
+    </div>
+  </div>
+</section>
+<section class="screen off" id="play">
+  <h2><span id="hint"></span></h2>
+  <div id="ghost" class="gone"></div>
+  <button class="quiet" id="helpBtn">幫我搖</button>
+  <div id="meter"><i></i></div>
+</section>
+<div id="card"></div>
+<section class="screen off" id="result" aria-live="polite">
+  <div class="slip folded">
+    <div class="sheet tpl" aria-hidden="true">
+      <div class="face">
+        <header><img src="logo.png" alt="">芝初好鈣籤</header>
+        <div class="cols">
+          <div class="no">第八籤</div>
+          <p class="verse">黑金一粒藏好運<br>八道細磨出真香<br>今朝開罐逢吉兆<br>好鈣隨身步步強</p>
+        </div>
+        <div class="stamp">上吉</div>
+      </div>
+      <div class="prize"><b>NT$100</b><span>全館折價券</span></div>
+    </div>
+    <div class="shade"></div>
+    <div class="fold top"><div class="front"></div><div class="back"><img src="logo.png" alt=""></div></div>
+    <div class="fold mid"><div class="front"></div></div>
+    <div class="fold bot"><div class="front"></div><div class="back"></div></div>
+  </div>
+  <div class="say">
+    <h2>恭喜中獎！<br>請找工作人員。</h2>
+    <p>工作人員確認後，<br>長按下面的按鈕。</p>
+    <button id="doneBtn"><span>已兌換</span></button>
+    <small><span id="count">60</span> 秒後回首頁</small>
+  </div>
+</section>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const $ = (s) => document.querySelector(s);
+const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const { lerp, smoothstep, clamp } = THREE.MathUtils;
+const TAU = Math.PI * 2, rand = (a, b) => a + Math.random() * (b - a);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+document.body.prepend(renderer.domElement);
+
+// flat daylight: the page colour is the backdrop, the table only catches shadows
+const scene = new THREE.Scene();
+scene.environment = new THREE.PMREMGenerator(renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+const camera = new THREE.PerspectiveCamera(36, 1, 0.1, 100);
+const sun = new THREE.DirectionalLight(0xffffff, 2.2);
+sun.position.set(6, 12, 7);
+sun.castShadow = true;
+sun.shadow.mapSize.set(2048, 2048);
+Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, far: 45 });
+sun.shadow.bias = -0.0004; sun.shadow.radius = 5;
+scene.add(sun);
+const table = new THREE.Mesh(new THREE.PlaneGeometry(80, 80), new THREE.ShadowMaterial({ opacity: 0.24 }));
+table.rotation.x = -Math.PI / 2; table.receiveShadow = true;
+scene.add(table);
+
+// real black sesame scattered on the table
+const seedGeo = new THREE.SphereGeometry(0.06, 8, 6), seedMat = new THREE.MeshStandardMaterial({ color: 0x141210, roughness: 0.5 });
+const SEEDS = 320, seedMesh = new THREE.InstancedMesh(seedGeo, seedMat, SEEDS);
+const seedBase = [], dummy = new THREE.Object3D();
+for (let i = 0; i < SEEDS; i++) {
+  let x, z; do { x = rand(-11, 11); z = rand(-6, 7); } while (Math.hypot(x, z) < 1.25 || (x < -1.1 && z > -2.5 && z < 6)); // keep the home copy's side of the table clear
+  seedBase.push({ x, z, ry: rand(0, TAU), ph: rand(0, TAU) });
+}
+// the seeds on the table jump when the can is shaken or lands: seedAmp is how high, it decays by itself
+let seedAmp = 0, seedLive = true;
+function placeSeeds(time) {
+  if (!seedLive && seedAmp < 0.002) return;
+  seedLive = seedAmp >= 0.002;
+  seedBase.forEach((s, i) => {
+    const hop = seedLive ? seedAmp * Math.max(0, Math.sin(time * 26 + s.ph)) : 0;
+    dummy.position.set(s.x, 0.02 + hop, s.z); dummy.rotation.set(hop * 6, s.ry, hop * 4); dummy.scale.set(1.7, 0.45, 1);
+    dummy.updateMatrix(); seedMesh.setMatrixAt(i, dummy.matrix);
+  });
+  seedMesh.instanceMatrix.needsUpdate = true;
+}
+placeSeeds(0);
+scene.add(seedMesh);
+
+// a burst of seeds thrown out of the candy when it opens
+const BURST = 420, burstMesh = new THREE.InstancedMesh(seedGeo, seedMat, BURST), bits = [];
+burstMesh.count = 0; burstMesh.castShadow = true; burstMesh.frustumCulled = false;
+scene.add(burstMesh);
+function burst(at, n, force = 1) {
+  for (let i = 0; i < n && bits.length < BURST; i++) {
+    const d = V(rand(-1, 1), rand(-0.2, 1), rand(-0.4, 1)).normalize();
+    bits.push({ p: at.clone(), v: d.multiplyScalar(rand(3, 10) * force).add(V(0, rand(2, 6) * force, 0)), r: V(rand(0, TAU), rand(0, TAU), 0), s: rand(-15, 15) });
+  }
+  burstMesh.count = bits.length;
+}
+function stepBurst(sec) {
+  let moved = false;
+  for (const [i, b] of bits.entries()) {
+    if (b.rest) continue;
+    moved = true;
+    b.v.y -= 22 * sec; b.p.addScaledVector(b.v, sec);
+    if (b.p.y < 0.02) { b.p.y = 0.02; b.v.y *= -0.35; b.v.x *= 0.6; b.v.z *= 0.6; b.s *= 0.5; if (b.v.lengthSq() < 0.5) b.rest = true; }
+    b.r.x += b.s * sec;
+    dummy.position.copy(b.p); dummy.rotation.set(b.r.x, b.r.y, 0); dummy.scale.set(0.95, 0.25, 0.55); // smaller than the table's: these fly close to the lens
+    dummy.updateMatrix(); burstMesh.setMatrixAt(i, dummy.matrix);
+  }
+  if (moved) burstMesh.instanceMatrix.needsUpdate = true;
+}
+
+// streamers: curled paper strips in the can's colours, fired out of the mouth when the lid pops
+const CONF = 260, confGeo = new THREE.PlaneGeometry(0.1, 0.46, 1, 8);
+{ const p = confGeo.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getY(i) * 11) * 0.05); confGeo.computeVertexNormals(); }
+const confMesh = new THREE.InstancedMesh(confGeo, new THREE.MeshStandardMaterial({ side: THREE.DoubleSide, roughness: 0.5, metalness: 0.3 }), CONF);
+confMesh.count = 0; confMesh.frustumCulled = false; // no shadows: too thin to show one, and 260 more things to draw twice
+{ const cols = [0xb5713a, 0xd6a85a, 0x141210, 0xfaf9f6, 0xd6a85a].map((c) => new THREE.Color(c));
+  for (let i = 0; i < CONF; i++) confMesh.setColorAt(i, cols[i % cols.length]); }
+scene.add(confMesh);
+const strips = [], qStep = new THREE.Quaternion(), flatE = new THREE.Euler();
+let confT = 0;
+function confetti(at, up, n, force = 1) {
+  for (let i = 0; i < n && strips.length < CONF; i++) {
+    const d = up.clone().add(V(rand(-1, 1), rand(-0.3, 0.6), rand(-1, 1)).multiplyScalar(0.9)).normalize();
+    strips.push({ p: at.clone().add(V(rand(-0.3, 0.3), 0, rand(-0.3, 0.3))), v: d.multiplyScalar(rand(5, 10.5) * force), q: new THREE.Quaternion().random(),
+      ax: V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), w: rand(6, 16), ph: rand(0, TAU), s: rand(0.7, 1.5), rest: false });
+  }
+  confMesh.count = strips.length;
+}
+function stepConfetti(sec) {
+  if (!strips.length) return;
+  confT += sec;
+  const drag = Math.exp(-2.4 * sec);
+  let moved = false;
+  for (const [i, c] of strips.entries()) {
+    if (c.rest) continue; // landed strips keep the matrix they were given on landing
+    moved = true;
+    {
+      c.v.y = Math.max(c.v.y - 9 * sec, -1.4); c.v.x *= drag; c.v.z *= drag; // paper: quick out, slow down
+      c.p.addScaledVector(c.v, sec);
+      c.p.x += Math.sin(confT * 3 + c.ph) * 0.5 * sec; // flutter
+      c.q.multiply(qStep.setFromAxisAngle(c.ax, c.w * sec));
+      if (c.p.y < 0.02) { c.p.y = 0.015; c.rest = true; c.q.setFromEuler(flatE.set(-Math.PI / 2, 0, rand(0, TAU))); }
+    }
+    dummy.position.copy(c.p); dummy.quaternion.copy(c.q); dummy.scale.set(1, c.s, 1);
+    dummy.updateMatrix(); confMesh.setMatrixAt(i, dummy.matrix);
+  }
+  if (moved) confMesh.instanceMatrix.needsUpdate = true;
+}
+
+let aspect = 1;
+function fit() { aspect = innerWidth / innerHeight; camera.aspect = aspect; renderer.setSize(innerWidth, innerHeight); }
+fit();
+addEventListener('resize', fit);
+
+// ---------- tween engine on a scalable clock, so slow motion is one number ----------
+const ease = {
+  inOut: (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2),
+  out: (k) => 1 - Math.pow(1 - k, 3),
+  in: (k) => k * k * k,
+  lin: (k) => k,
+  expo: (k) => (k === 1 ? 1 : 1 - Math.pow(2, -10 * k)), // whips: all the speed up front
+  back: (k) => 1 + 2.2 * Math.pow(k - 1, 3) + 1.2 * Math.pow(k - 1, 2), // lands a touch past, then settles
+};
+// timeScale is the show's slow motion; speed is the visitor's: a tap during a cut scene plays it at double speed
+let clock = 0, timeScale = 1, speed = 1;
+const tweens = new Set();
+const tween = (ms, fn, e = ease.inOut) => new Promise((res) => tweens.add({ t0: clock, ms, fn, e, res }));
+const wait = (ms) => tween(ms, () => {});
+function to(obj, props, ms, e) {
+  const from = {};
+  for (const k in props) from[k] = obj[k];
+  return tween(ms, (t) => { for (const k in props) obj[k] = lerp(from[k], props[k], t); }, e);
+}
+
+// ---------- camera rig: orbit angles around a look point, so every move is an arc, never a straight slide ----------
+const HOME = { th: -0.42, ph: 1.46, r: 6.8, lx: -2.95, ly: 2.55, lz: 0, roll: 0.2, fov: 36 };
+const cam = { ...HOME };
+const camTo = (p, ms, e) => to(cam, p, ms, e);
+const turn = (offset) => Math.round(cam.th / TAU) * TAU + offset; // nearest full turn, keeps the spin direction
+let quake = 0, drift = 0;
+function applyCam(time) {
+  const th = cam.th + drift * Math.sin(time * 0.3) * 0.07, sp = Math.sin(cam.ph);
+  camera.position.set(cam.lx + cam.r * sp * Math.sin(th), cam.ly + cam.r * Math.cos(cam.ph), cam.lz + cam.r * sp * Math.cos(th));
+  if (quake > 0.001) { camera.position.x += rand(-quake, quake); camera.position.y += rand(-quake, quake); quake *= 0.9; }
+  camera.lookAt(cam.lx, cam.ly, cam.lz);
+  camera.rotateZ(cam.roll);
+  // keep the horizontal field of view on portrait screens
+  camera.fov = aspect < 1.2 ? THREE.MathUtils.radToDeg(2 * Math.atan(Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * 1.2 / aspect)) : cam.fov;
+  camera.updateProjectionMatrix();
+}
+
+// ---------- tin can (same model as model.html, plus a removable lid and an interior) ----------
+const BOW = 87, TILT = -11, CX = 364.5;
+const CROP = { x: 12, y: 45, w: 706, h: 1610 };
+const R = 1, H = 2 * R * CROP.h / CROP.w;
+const can = new THREE.Group();
+scene.add(can);
+const gold = new THREE.MeshStandardMaterial({ color: 0xd6a85a, metalness: 1, roughness: 0.3 });
+
+function canTexture(img) {
+  const c = document.createElement('canvas');
+  c.width = CROP.w; c.height = CROP.h;
+  const g = c.getContext('2d');
+  for (let x = 0; x < CROP.w; x++) {
+    const xn = (CROP.x + x + 0.5 - CX) / CX;
+    const shift = BOW * Math.sqrt(Math.max(0, 1 - xn * xn)) + TILT * xn;
+    g.drawImage(img, CROP.x + x, CROP.y + shift, 1, CROP.h, x, 0, 1, CROP.h);
+  }
+  const d = g.getImageData(0, 0, CROP.w, CROP.h), px = d.data;
+  const FADE = Math.round(CROP.w * 0.12), S = 8;
+  const copper = (i) => px[i] - px[i + 2] > 50;
+  let target = null;
+  for (let y = 0; y < CROP.h; y++) {
+    const row = y * CROP.w * 4, l = row + (FADE + S) * 4, r = row + (CROP.w - 1 - FADE - S) * 4;
+    const samples = [l, r].filter(copper);
+    if (samples.length) {
+      const c = [0, 1, 2].map((k) => samples.reduce((a, i) => a + px[i + k], 0) / samples.length);
+      target = target ? target.map((v, k) => v * 0.9 + c[k] * 0.1) : c;
+    }
+    if (!target) continue;
+    for (let x = 0; x < CROP.w; x++) {
+      const t = 1 - THREE.MathUtils.smoothstep(Math.min(x, CROP.w - 1 - x), 0, FADE);
+      if (!t) continue;
+      const i = row + x * 4;
+      for (let k = 0; k < 3; k++) px[i + k] += (target[k] - px[i + k]) * t;
+    }
+  }
+  g.putImageData(d, 0, 0);
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+const A = 0.72;
+const canImg = new Image();
+canImg.src = 'can.webp';
+canImg.decode().then(() => {
+  const mat = new THREE.MeshStandardMaterial({ map: canTexture(canImg), metalness: 0.35, roughness: 0.4 });
+  for (const back of [false, true]) {
+    const geo = new THREE.CylinderGeometry(R, R, H, 128, 1, true, back ? Math.PI / 2 : -Math.PI / 2, Math.PI);
+    const pos = geo.attributes.position, uv = geo.attributes.uv;
+    for (let i = 0; i < pos.count; i++) {
+      const theta = Math.atan2(pos.getX(i), pos.getZ(i));
+      const local = back ? Math.PI - Math.abs(theta) : Math.abs(theta);
+      const s = Math.sign(back ? -pos.getX(i) : pos.getX(i));
+      uv.setX(i, 0.5 + 0.5 * s * Math.sin(A * local) / Math.sin(A * Math.PI / 2));
+    }
+    const body = new THREE.Mesh(geo, mat); body.castShadow = true;
+    can.add(body);
+  }
+});
+const innerMat = new THREE.MeshStandardMaterial({ color: 0x5a3e1c, metalness: 0.9, roughness: 0.35 });
+can.add(new THREE.Mesh(new THREE.CylinderGeometry(R * 0.985, R * 0.985, H, 64, 1, true), innerMat.clone()));
+can.children.at(-1).material.side = THREE.BackSide;
+const innerFloor = new THREE.Mesh(new THREE.CircleGeometry(R * 0.985, 64), innerMat);
+innerFloor.rotation.x = -Math.PI / 2; innerFloor.position.y = -H / 2 + 0.03;
+const bottom = new THREE.Mesh(new THREE.CircleGeometry(R * 0.98, 96), gold);
+bottom.rotation.x = Math.PI / 2; bottom.position.y = -H / 2 + 0.02;
+can.add(innerFloor, bottom);
+for (const s of [1, -1]) {
+  const rim = new THREE.Mesh(new THREE.TorusGeometry(R + 0.01, 0.045, 16, 128), gold);
+  rim.rotation.x = Math.PI / 2; rim.position.y = s * H / 2;
+  can.add(rim);
+}
+const lid = new THREE.Group();
+const lidCap = new THREE.Mesh(new THREE.CylinderGeometry(R * 1.04, R * 1.04, 0.16, 96), gold);
+lidCap.position.y = 0.06;
+const lidLip = new THREE.Mesh(new THREE.TorusGeometry(R * 1.04, 0.04, 12, 128), gold);
+lidLip.rotation.x = Math.PI / 2; lidLip.position.y = -0.02;
+lid.add(lidCap, lidLip);
+lid.position.y = H / 2;
+can.add(lid);
+lidCap.castShadow = true;
+can.position.y = H / 2; // stands on the table
+
+// ---------- candy: wrapper flap (peels open) + back + nougat block inside ----------
+const loader = new THREE.TextureLoader();
+// the inside of the wrapper is plain foil: same cut-out outline, no print
+const wrapTex = loader.load('wrapper.png', (t) => {
+  const c = document.createElement('canvas');
+  c.width = t.image.width; c.height = t.image.height;
+  const x = c.getContext('2d');
+  x.drawImage(t.image, 0, 0);
+  x.globalCompositeOperation = 'source-in'; x.fillStyle = '#d2d0cb'; x.fillRect(0, 0, c.width, c.height);
+  foilMat.map = new THREE.CanvasTexture(c); foilMat.needsUpdate = true;
+  renderer.initTexture(t); renderer.initTexture(foilMat.map); // upload now, not on the first candy out of the can
+});
+wrapTex.colorSpace = THREE.SRGBColorSpace; wrapTex.anisotropy = 8;
+const W = 3.2, WH = W * 356 / 944;
+function pillow() {
+  const g = new THREE.PlaneGeometry(W, WH, 120, 40);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const u = p.getX(i) / W + 0.5, v = p.getY(i) / WH + 0.5;
+    const body = THREE.MathUtils.smoothstep(u, 0.07, 0.17) * THREE.MathUtils.smoothstep(1 - u, 0.07, 0.17);
+    p.setZ(i, 0.28 * body * Math.pow(Math.max(0, Math.sin(Math.PI * v)), 0.6));
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const pillowGeo = pillow();
+pillowGeo.translate(0, -WH / 2, 0); // hinge at the top edge so the back can drop away
+// the front of the wrapper is two doors, hinged at the serrated ends: open sesame, on the candy too
+function door(side) {
+  const w = W / 2, g = new THREE.PlaneGeometry(w, WH, 60, 40);
+  const p = g.attributes.position, uv = g.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    const X = p.getX(i) + side * w / 2, y = p.getY(i), u = X / W + 0.5, v = y / WH + 0.5;
+    const body = THREE.MathUtils.smoothstep(u, 0.07, 0.17) * THREE.MathUtils.smoothstep(1 - u, 0.07, 0.17);
+    p.setXYZ(i, X - side * W / 2, y, 0.28 * body * Math.pow(Math.max(0, Math.sin(Math.PI * v)), 0.6));
+    uv.setXY(i, u, v);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+const doorGeo = { [-1]: door(-1), [1]: door(1) };
+const wrapMat = new THREE.MeshStandardMaterial({ map: wrapTex, alphaTest: 0.5, metalness: 0.4, roughness: 0.3 });
+// inside of the wrapper: darker foil, same cut-out edge
+// shadow follows the cut-out wrapper outline, not the quad
+const wrapDepth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: wrapTex, alphaTest: 0.5 });
+const foilMat = new THREE.MeshStandardMaterial({ map: wrapTex, alphaTest: 0.5, color: 0x8a8a8a, metalness: 1, roughness: 0.2, side: THREE.BackSide });
+
+// black sesame nougat: a grey milky paste packed with whole seeds (teardrops with a lit edge) and a few nut bits
+function nougatTexture() {
+  const c = document.createElement('canvas');
+  c.width = 1024; c.height = 512;
+  const x = c.getContext('2d');
+  x.fillStyle = '#403b3d'; x.fillRect(0, 0, 1024, 512);
+  for (let i = 0; i < 9000; i++) { // the paste is ground sesame and milk: mottled, not flat
+    const l = 48 + Math.random() * 30 | 0;
+    x.fillStyle = `rgba(${l},${l - 4},${l - 2},.35)`;
+    x.fillRect(Math.random() * 1024, Math.random() * 512, 3 + Math.random() * 6, 3 + Math.random() * 6);
+  }
+  for (let i = 0; i < 50; i++) { // nut bits
+    x.fillStyle = ['#a8916f', '#8f7857'][i % 2];
+    x.beginPath(); x.ellipse(Math.random() * 1024, Math.random() * 512, 5 + Math.random() * 8, 3 + Math.random() * 5, Math.random() * 3, 0, 7); x.fill();
+  }
+  for (let i = 0; i < 3400; i++) { // whole seeds
+    const px = Math.random() * 1024, py = Math.random() * 512, a = Math.random() * 3.2, s = 0.8 + Math.random() * 0.6;
+    x.save(); x.translate(px, py); x.rotate(a); x.scale(s, s);
+    x.fillStyle = '#111011';
+    x.beginPath(); x.moveTo(-5, 0); x.quadraticCurveTo(0, -3.2, 5, 0); x.quadraticCurveTo(0, 3.2, -5, 0); x.fill();
+    x.fillStyle = 'rgba(255,255,255,.16)'; x.fillRect(-2.5, -1.4, 4, 0.8);
+    x.restore();
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return t;
+}
+const nougatTex = nougatTexture();
+const NW = W * 0.52, NH = WH * 0.56, ND = 0.36, NB = 0.035;
+// the bar is built as the two pieces it will snap into, along one jagged line they share, so they fit together.
+// The line leaves the top and bottom edges square: a slanted start is a sharp corner on one half and a blunt one
+// on the other, and the bevel bulges the sharp one, so one half looked bigger than the other.
+const crack = (() => {
+  const y0 = NH / 2 - NB, inner = 5, pts = [V(0, y0, 0), V(0, y0 - 0.07, 0)];
+  for (let i = 1; i <= inner; i++) pts.push(V((i % 2 ? 1 : -1) * rand(0.04, 0.07), y0 - 0.07 - i * (2 * y0 - 0.14) / (inner + 1), 0));
+  pts.push(V(0, -y0 + 0.07, 0), V(0, -y0, 0));
+  return pts;
+})();
+function nougatHalf(side) {
+  const sh = new THREE.Shape(), x0 = side * (NW / 2 - NB), y0 = NH / 2 - NB;
+  sh.moveTo(x0, -y0); sh.lineTo(x0, y0);
+  for (const c of crack) sh.lineTo(c.x, c.y);
+  const g = new THREE.ExtrudeGeometry(sh, { depth: ND - 2 * NB, bevelEnabled: true, bevelThickness: NB, bevelSize: NB, bevelSegments: 2, curveSegments: 4 });
+  g.translate(0, 0, -(ND - 2 * NB) / 2);
+  return g;
+}
+const halfGeo = { [-1]: nougatHalf(-1), [1]: nougatHalf(1) };
+const nTex = nougatTex.clone(); // extrude UVs are in world units: scale the texture to the bar
+nTex.needsUpdate = true; nTex.wrapS = nTex.wrapT = THREE.RepeatWrapping; nTex.repeat.set(1 / NW, 1 / NH); nTex.offset.set(0.5, 0.5);
+const nougatMats = [
+  new THREE.MeshStandardMaterial({ map: nTex, bumpMap: nTex, bumpScale: 2.5, roughness: 0.62 }), // faces
+  new THREE.MeshStandardMaterial({ color: 0x3d383a, bumpMap: nTex, bumpScale: 7, roughness: 0.95 }), // edges and the raw break: the same dark paste, rougher
+];
+// the fortune, folded in three and sealed with the logo; its face matches the folded slip on screen
+const PW = 0.8, PH = 0.5;
+const packetGeo = new THREE.BoxGeometry(PW, PH, 0.05);
+const packetFace = (() => {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 320;
+  const x = c.getContext('2d'); x.fillStyle = '#f1eee8'; x.fillRect(0, 0, 512, 320);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  const img = new Image(); img.src = 'logo.png';
+  img.decode().then(() => { const h = 150, w = h * img.width / img.height; x.drawImage(img, 256 - w / 2, 160 - h / 2, w, h); t.needsUpdate = true; renderer.initTexture(t); });
+  return t;
+})();
+const paperMat = new THREE.MeshStandardMaterial({ color: 0xf1eee8, roughness: 0.9 });
+const packetMats = [paperMat, paperMat, paperMat, paperMat, new THREE.MeshStandardMaterial({ map: packetFace, roughness: 0.85 }), paperMat];
+
+// the light that spills out when the doors open. One for the whole scene, there from the start: a light per candy
+// changed the light count six times during the pour, and every change recompiles every shader (that was the stutter).
+const glow = new THREE.PointLight(0xffc27a, 0, 7, 1.6);
+scene.add(glow);
+
+function makeCandy() {
+  const g = new THREE.Group();
+  const doors = [-1, 1].map((side) => {
+    const d = new THREE.Group();
+    d.position.x = side * W / 2;
+    d.add(new THREE.Mesh(doorGeo[side], wrapMat), new THREE.Mesh(doorGeo[side], foilMat));
+    return d;
+  });
+  const back = new THREE.Group();
+  back.rotation.y = Math.PI;
+  back.add(new THREE.Mesh(pillowGeo, wrapMat), new THREE.Mesh(pillowGeo, foilMat));
+  back.children.forEach((m) => (m.position.y = WH / 2));
+  const nougat = new THREE.Group();
+  const halves = [-1, 1].map((side) => {
+    const h = new THREE.Group(), m = new THREE.Mesh(halfGeo[side], nougatMats);
+    m.position.z = ND / 2; h.position.z = -ND / 2; // hinge on the back face: a snap pushes the middle forward
+    h.add(m); return h;
+  });
+  const packet = new THREE.Mesh(packetGeo, packetMats); // sealed inside the bar until it breaks
+  nougat.add(...halves, packet);
+  g.add(...doors, back, nougat);
+  g.traverse((o) => { if (o.isMesh && o.material !== foilMat) { o.castShadow = true; if (o.material === wrapMat) o.customDepthMaterial = wrapDepth; } });
+  g.userData = { doors, back, nougat, halves, packet, h: 0 };
+  return g;
+}
+
+// ---------- prizes ----------
+// ponytail: drawn in the browser. Fine for a staffed booth; add a server (or a local stock count)
+// when prize quantities must be capped, since a reload resets everything.
+// rank follows value: 上上 is the one big prize. Each prize has its own slip number and verse.
+// stock: how many exist for the whole event (Infinity = no cap). Counted on this iPad; open with ?reset to start over.
+const PRIZES = [
+  { rank: '上上', no: '第一籤', big: 'NT$300', name: '全館折價券', w: 1, stock: Infinity,
+    verse: ['芝麻開門金滿堂', '一罐好鈣福綿長', '黑金粒粒皆是寶', '好運當頭喜洋洋'] },
+  { rank: '上吉', no: '第八籤', big: 'NT$100', name: '全館折價券', w: 4, stock: Infinity,
+    verse: ['黑金一粒藏好運', '八道細磨出真香', '今朝開罐逢吉兆', '好鈣隨身步步強'] },
+  { rank: '上吉', no: '第十六籤', big: '買一送一', name: '牛軋糖隨手包', w: 2, stock: Infinity,
+    verse: ['好事成雙不必猜', '一顆分你一顆來', '甜在嘴裡鈣在骨', '朋友相伴笑顏開'] },
+  { rank: '中吉', no: '第二十三籤', big: 'NT$50', name: '折價券', w: 6, stock: Infinity,
+    verse: ['小小一粒見真章', '芝麻香濃入口長', '積少成多終有成', '日日好鈣身體壯'] },
+  { rank: '中吉', no: '第三十四籤', big: '9 折', name: '單筆訂單優惠', w: 5, stock: Infinity,
+    verse: ['九分滿意一分甜', '慢火細磨出新鮮', '莫嫌福氣來得小', '細水長流好運連'] },
+  { rank: '中吉', no: '第四十二籤', big: '免運', name: '免運費券', w: 5, stock: Infinity,
+    verse: ['千里送鈣不收錢', '好運直達到門前', '芝麻雖小香傳遠', '一路順風福相連'] },
+];
+if (new URLSearchParams(location.search).has('reset')) localStorage.removeItem('lottery-used');
+const used = JSON.parse(localStorage.getItem('lottery-used') || '{}');
+function drawPrize() {
+  const open = PRIZES.filter((p) => (used[p.no] || 0) < p.stock);
+  const pool = open.length ? open : PRIZES;
+  let r = Math.random() * pool.reduce((a, p) => a + p.w, 0);
+  const p = pool.find((q) => (r -= q.w) < 0) ?? pool[0];
+  used[p.no] = (used[p.no] || 0) + 1;
+  localStorage.setItem('lottery-used', JSON.stringify(used));
+  return p;
+}
+
+// ---------- flow ----------
+let state = 'home', energy = 0, drag = null, candies = [], held = null, reveal = null, follow = false, lastTouch = 0, countdown = 0;
+let lastDrag = 0, lastTease = 0, noRush = false;
+const show = (id, on) => $(id).classList.toggle('off', !on);
+const hint = (t) => ($('#hint').textContent = t);
+function card(text) { const c = $('#card'); c.textContent = text; c.classList.remove('play'); void c.offsetWidth; c.classList.add('play'); }
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function hit(e, objs) {
+  ndc.set((e.clientX / innerWidth) * 2 - 1, -(e.clientY / innerHeight) * 2 + 1);
+  ray.setFromCamera(ndc, camera);
+  return ray.intersectObjects(objs, true)[0];
+}
+const candyOf = (h) => h && candies.find((c) => { let o = h.object; while (o && o !== c) o = o.parent; return o === c; });
+
+function addEnergy(v) {
+  energy = Math.min(1, energy + v);
+  $('#meter i').style.width = energy * 100 + '%';
+  if (energy >= 1 && state === 'shake') open();
+}
+const cvs = renderer.domElement;
+cvs.addEventListener('pointerdown', (e) => {
+  if (state === 'home' && hit(e, [can])) { sfx('tap', 0.6); start(); } // the can itself is the biggest start button
+  else if (state === 'shake' && hit(e, [can])) { drag = { x: e.clientX, tilt: 0 }; cvs.setPointerCapture(e.pointerId); }
+  else if (state === 'pick' && (held = candyOf(hit(e, candies)) ?? null)) sfx('pick', 0.8);
+});
+cvs.addEventListener('pointermove', (e) => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x; drag.x = e.clientX;
+  if (dx * (drag.dx || 0) < 0 && Math.abs(dx) > 2) sfx(pickOf('tin', 3), Math.min(1, 0.3 + Math.abs(dx) / 40), rand(0.85, 1.15)); // candies hit the wall on each reversal
+  if (dx) drag.dx = dx;
+  drag.tilt = clamp(drag.tilt - dx * 0.006, -0.5, 0.5);
+  addEnergy(Math.abs(dx) / 2600);
+  quake = Math.max(quake, Math.min(0.06, Math.abs(dx) * 0.002));
+  seedAmp = Math.max(seedAmp, Math.min(0.22, Math.abs(dx) * 0.006)); // the table shakes with the can
+  lastDrag = performance.now();
+});
+addEventListener('pointerup', () => { drag = null; if (state === 'pick' && held) openCandy(held); held = null; });
+addEventListener('pointerdown', () => {
+  lastTouch = performance.now();
+  if (state === 'busy' && !noRush) speed = 2; // impatient tap: the cut scene runs at double speed
+});
+$('#startBtn').onclick = start;
+for (const b of document.querySelectorAll('button')) b.addEventListener('click', () => sfx('tap', 0.6));
+$('#helpBtn').onclick = () => state === 'shake' && open();
+
+// staff only: a long press redeems and goes home, so a visitor's stray tap cannot throw the prize away
+{ const b = $('#doneBtn'); let t = 0;
+  const cancel = () => { clearTimeout(t); b.classList.remove('hold'); };
+  b.addEventListener('pointerdown', () => { if (state !== 'done') return; b.classList.add('hold');
+    t = setTimeout(() => { b.classList.remove('hold'); sfx('pop', 0.6); reset(); }, 900); });
+  for (const ev of ['pointerup', 'pointerleave', 'pointercancel']) b.addEventListener(ev, cancel); }
+
+// home: the prizes take turns in large type
+{ const tick = $('#ticker'); let i = 0;
+  const lineup = [...PRIZES].sort((a, b) => a.w - b.w);
+  const next = () => { const p = lineup[i++ % lineup.length]; tick.querySelector('b').textContent = p.big; tick.querySelector('span').textContent = p.name;
+    tick.classList.remove('in'); void tick.offsetWidth; tick.classList.add('in'); };
+  next(); setInterval(next, 2400); }
+
+// ---------- music ----------
+// "here we go" lands on the lid pop; the chorus downbeat (about 0.55 s later) lands on the camera whip.
+const HERE_WE_GO = 40.9; // seconds into music.m4a where the shout starts: nudge this by ear
+const POP_AT = 2.95;     // seconds from open() to the lid pop: 800 + 1700 + 450 ms below, keep in sync
+// Two players on the same file: `intro` runs low under the shaking, `main` carries the chorus. Cutting one
+// player from the intro straight to the chorus sounded like a skip, so they cross-fade instead.
+// Loaded whole into memory: seeking a streamed file needs HTTP range support, which simple static servers lack.
+// Volume goes through Web Audio gains because iOS ignores HTMLAudioElement.volume.
+const intro = { el: new Audio() }, main = { el: new Audio() };
+fetch('music.m4a').then((r) => r.blob()).then((b) => (intro.el.src = main.el.src = URL.createObjectURL(b)));
+const actx = new (window.AudioContext || window.webkitAudioContext)(); // silent until the first tap resumes it
+for (const t of [intro, main]) {
+  t.gain = actx.createGain(); t.gain.gain.value = 0;
+  actx.createMediaElementSource(t.el).connect(t.gain).connect(actx.destination);
+}
+function fade(track, v, sec) {
+  const g = track.gain.gain, now = actx.currentTime;
+  g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(v, now + sec);
+}
+function unlockAudio() { // must run inside a tap: that is what lets an iPad make sound
+  actx.resume();
+  main.el.play().then(() => main.el.pause()).catch(() => {}); // primes the second player for its later, tap-less start
+}
+// after the chorus runs out, the whole track comes back quietly for as long as the round lasts
+main.el.addEventListener('ended', () => { main.el.currentTime = 0; main.el.play().catch(() => {}); fade(main, 0.3, 1.5); });
+
+// ---------- sound effects ----------
+// Kenney packs (CC0, see sfx/LICENSE-kenney.txt). SFX_VOL is the one knob for the mix against the music.
+const SFX_VOL = 1, SFX = {};
+for (const n of ['tap', 'shake1', 'tin0', 'tin1', 'tin2', 'land0', 'land1', 'land2', 'land3', 'land4', 'pop', 'pick', 'unwrap', 'slip'])
+  fetch(`sfx/${n}.wav`).then((r) => r.arrayBuffer()).then((b) => actx.decodeAudioData(b)).then((b) => (SFX[n] = b)).catch(() => {});
+const pickOf = (name, count) => name + Math.floor(Math.random() * count);
+function sfx(name, v = 1, rate = 1) {
+  window.__lottery?.played.push(name); // test hook: lets a headless run see which cues fired
+  if (!SFX[name]) return;
+  const src = actx.createBufferSource(), g = actx.createGain();
+  src.buffer = SFX[name]; src.playbackRate.value = rate; g.gain.value = v * SFX_VOL;
+  src.connect(g).connect(actx.destination); src.start();
+}
+// camera moves: a band of noise swept up and back down. ponytail: synthesised, swap for a recorded whoosh if it sounds thin
+const noise = actx.createBuffer(1, actx.sampleRate * 2, actx.sampleRate);
+noise.getChannelData(0).forEach((_, i, d) => (d[i] = Math.random() * 2 - 1));
+function whoosh(sec, v = 0.11) {
+  const src = actx.createBufferSource(), f = actx.createBiquadFilter(), g = actx.createGain(), t = actx.currentTime;
+  src.buffer = noise; src.loop = true; f.type = 'bandpass'; f.Q.value = 1.2;
+  f.frequency.setValueAtTime(250, t); f.frequency.exponentialRampToValueAtTime(1600, t + sec * 0.55); f.frequency.exponentialRampToValueAtTime(300, t + sec);
+  g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(v * SFX_VOL, t + sec * 0.5); g.gain.linearRampToValueAtTime(0, t + sec);
+  src.connect(f).connect(g).connect(actx.destination); src.start(t); src.stop(t + sec);
+}
+
+// party popper, synthesised: a low thump, a bright crack, then a shower of paper ticks
+const crackle = actx.createBuffer(1, actx.sampleRate * 1.8, actx.sampleRate);
+{ const d = crackle.getChannelData(0);
+  for (let i = 0; i < d.length; i++) {
+    const t = i / d.length; d[i] += (Math.random() * 2 - 1) * 0.03 * (1 - t);
+    if (Math.random() < 0.0025 * (1 - t)) { const a = rand(0.3, 1); for (let k = 0; k < 60 && i + k < d.length; k++) d[i + k] += (Math.random() * 2 - 1) * a * Math.exp(-k / 12); }
+  } }
+function popper(v = 1) {
+  const t = actx.currentTime, o = actx.createOscillator(), og = actx.createGain();
+  o.frequency.setValueAtTime(170, t); o.frequency.exponentialRampToValueAtTime(42, t + 0.2);
+  og.gain.setValueAtTime(0.9 * v * SFX_VOL, t); og.gain.exponentialRampToValueAtTime(0.001, t + 0.28);
+  o.connect(og).connect(actx.destination); o.start(t); o.stop(t + 0.3);
+  const src = actx.createBufferSource(), hp = actx.createBiquadFilter(), g = actx.createGain();
+  src.buffer = crackle; hp.type = 'highpass'; hp.frequency.value = 1800; g.gain.value = 0.8 * v * SFX_VOL;
+  src.connect(hp).connect(g).connect(actx.destination); src.start(t + 0.03);
+  whoosh(0.5, 0.14 * v);
+}
+
+// home -> shake: one full orbit around the can while pulling back
+async function start() {
+  if (state !== 'home') return;
+  state = 'busy'; show('#home', false);
+  unlockAudio();
+  intro.el.currentTime = 0; intro.el.play().catch(() => {}); fade(intro, 0.35, 0.6); // kept low under the shaking
+  cam.th = cam.th % TAU;
+  whoosh(2.1);
+  await camTo({ th: TAU, ph: 1.4, r: 8.8, lx: 0, ly: 2.35, lz: 0, roll: 0 }, 2100);
+  cam.th = 0;
+  hint('按住罐子，\n左右搖。'); show('#play', true);
+  $('#meter').classList.remove('gone'); $('#helpBtn').classList.remove('gone');
+  lastDrag = performance.now();
+  state = 'shake';
+}
+
+// home attract loop: every few seconds the can hops, the lid lifts a crack and the seeds jump
+async function tease() {
+  lastTease = performance.now();
+  quake = 0.03;
+  await Promise.all([
+    tween(1000, (k) => { can.position.y = H / 2 + Math.sin(Math.PI * Math.min(1, k * 1.6)) * 0.45; can.rotation.z = Math.sin(k * 34) * 0.07 * (1 - k); }, ease.lin),
+    tween(1000, (k) => { const s = Math.sin(Math.PI * k); lid.position.y = H / 2 + s * s * 0.55; lid.rotation.z = s * 0.22; lid.position.x = s * 0.15; }, ease.inOut),
+    wait(620).then(() => { seedAmp = 0.28; quake = 0.05; }),
+  ]);
+  can.position.y = H / 2; lid.position.set(0, H / 2, 0); lid.rotation.set(0, 0, 0);
+}
+
+async function open() {
+  state = 'busy'; drag = null; noRush = true; // no fast-forward until the lid pops: the music is cued to it
+  {
+    main.el.currentTime = HERE_WE_GO - POP_AT; main.el.play().catch(() => {});
+    fade(main, 1, 0.5); fade(intro, 0, 0.5); setTimeout(() => intro.el.pause(), 600);
+  }
+  hint(''); $('#meter').classList.add('gone'); $('#helpBtn').classList.add('gone');
+
+  // 1. last hard shake
+  sfx('shake1');
+  await tween(800, (k) => { const a = (1 - k) * 0.35; can.rotation.z = Math.sin(k * 60) * a; can.position.x = Math.sin(k * 47) * a * 0.5; quake = 0.05 * (1 - k); }, ease.lin);
+
+  // 2. spiral up the can to look down on the lid
+  whoosh(1.7);
+  await Promise.all([
+    camTo({ th: cam.th + Math.PI * 1.5, ph: 0.6, r: 6.4, ly: H, roll: -0.12 }, 1700),
+    to(can.rotation, { y: 0, z: 0 }, 500), to(can.position, { x: 0 }, 500),
+  ]);
+
+  // 3. open sesame: the lid rattles, then pops in slow motion
+  for (const i of [0, 1, 2]) setTimeout(() => sfx('tin' + i, 0.7, 1.2), i * 150);
+  const ly = lid.position.y; // shaking has already pushed it up a little
+  await tween(450, (k) => { lid.position.y = ly + Math.abs(Math.sin(k * Math.PI * 4)) * 0.07; lid.rotation.z = Math.sin(k * 40) * 0.04; }, ease.lin);
+  card('芝麻開門'); quake = 0.09; timeScale = 0.3; sfx('pop'); sfx('tin1', 0.8, 0.6); seedAmp = 0.3;
+  popper(); can.updateMatrixWorld(); confetti(can.localToWorld(V(0, H / 2, 0)), V(0, 1, 0), 170); // streamers, in the slow motion
+  camTo({ r: 8, th: cam.th + 0.7, ph: 0.8 }, 170);
+  await tween(170, (k) => { lid.position.set(k * 3, ly + k * 4.6 - k * k * 1.2, -k * 2.2); lid.rotation.set(-k * 3.4, k * 1.2, -k * 4); }, ease.out);
+  timeScale = 1; lid.visible = false; noRush = false;
+
+  // 4. whip round to a low side view while the can lifts and tips over
+  whoosh(1.2, 0.18);
+  await Promise.all([
+    camTo({ th: turn(0.28) + (turn(0.28) < cam.th ? TAU : 0), ph: 1.36, r: 14, lx: 0.4, ly: 2.2, lz: 0.3, roll: 0.05 }, 1200, ease.expo),
+    to(can.position, { x: -4.6, y: 5.6, z: -0.4 }, 1200), to(can.rotation, { z: -2.0 }, 1200),
+  ]);
+
+  // 5. pour. The mouth keeps swinging, so each candy leaves in a different direction, with its own
+  // arc, spin axis and landing spot; the camera tracks the flock and cuts to slow motion mid-air.
+  follow = true;
+  const slots = [[-3.5, -1.3], [-0.1, -1.7], [3.4, -1.2], [-3.2, 1.7], [0.4, 1.4], [3.7, 1.9]]
+    .map(([x, z]) => V(x + rand(-0.3, 0.3), REST, z + rand(-0.25, 0.25))).sort(() => Math.random() - 0.5);
+  const sway = tween(1500, (k) => { can.rotation.z = -2.0 + Math.sin(k * 9) * 0.14; can.rotation.x = Math.sin(k * 6.5) * 0.3; can.position.y = 5.6 + Math.sin(k * 14) * 0.12; }, ease.lin);
+  const landings = [];
+  for (const [i, slot] of slots.entries()) {
+    landings.push(launch(slot, i));
+    if (i === 2) { timeScale = 0.22; camTo({ th: cam.th + 0.45, r: 10.5, roll: -0.08 }, 260); await wait(150); timeScale = 1; }
+    else await wait(170);
+  }
+  await Promise.all([...landings, sway]);
+  follow = false;
+  card('好運上門');
+
+  // 6. the can leaves; crane up over the table
+  whoosh(1.5);
+  await Promise.all([
+    to(can.position, { x: -13, y: 9 }, 900, ease.in),
+    camTo({ th: turn(0.14), ph: 0.66, r: 12.2, lx: 0.2, ly: 0, lz: 0.2, roll: 0 }, 1500),
+  ]);
+  can.visible = false;
+  hint('點一顆你喜歡的。');
+  state = 'pick';
+}
+
+{ const c = makeCandy(); c.position.set(0, -50, 0); scene.add(c); burstMesh.count = confMesh.count = 1; renderer.compile(scene, camera); scene.remove(c); burstMesh.count = confMesh.count = 0;
+  for (const t of [nTex, packetFace]) renderer.initTexture(t); }
+const G = 22, REST = 0.22, SCALE = 0.7;
+const flat = new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), -Math.PI / 2), UP = V(0, 1, 0);
+function launch(slot, i) {
+  can.updateMatrixWorld();
+  const mouth = can.localToWorld(V(0, H / 2 - 0.3, 0));
+  const c = makeCandy();
+  scene.add(c); candies.push(c);
+  c.userData.slot = slot;
+  // first touchdown falls short of the slot, then two hops carry it there
+  const dir = slot.clone().sub(mouth).setY(0).normalize(), side = V(-dir.z, 0, dir.x);
+  const p1 = slot.clone().addScaledVector(dir, -rand(0.9, 1.5)).addScaledVector(side, rand(-0.5, 0.5));
+  const mid = slot.clone().addScaledVector(dir, -0.3);
+  const T = rand(0.5, 0.85), h1 = 0.26, h2 = 0.16, hop = rand(0.4, 0.8);
+  const v = p1.clone().sub(mouth).divideScalar(T); v.y += 0.5 * G * T;
+  const q0 = new THREE.Quaternion().random(), axis = V(rand(-1, 1), rand(-1, 1), rand(-1, 1)).normalize(), spin = rand(7, 13) * (i % 2 ? 1 : -1);
+  const qEnd = new THREE.Quaternion().setFromAxisAngle(UP, rand(-0.55, 0.55)).multiply(flat), q = new THREE.Quaternion();
+  const total = T + h1 + h2;
+  let hits = 0; // touchdown, hop, settle: each lands softer than the last
+  return tween(total * 1000, (k) => {
+    const t = k * total;
+    if (t >= [T, T + h1, total][hits]) sfx(pickOf('land', 5), [0.9, 0.5, 0.25][hits++], rand(0.9, 1.2));
+    if (t < T) c.position.copy(mouth).addScaledVector(v, t).y -= 0.5 * G * t * t;
+    else if (t < T + h1) { const u = (t - T) / h1; c.position.lerpVectors(p1, mid, u).y += 4 * hop * u * (1 - u); }
+    else { const u = (t - T - h1) / h2; c.position.lerpVectors(mid, slot, u).y += 0.4 * u * (1 - u); }
+    q.setFromAxisAngle(axis, spin * Math.min(t, T + h1)).premultiply(q0);
+    c.quaternion.slerpQuaternions(q, qEnd, smoothstep(t, T - 0.1, total));
+    c.scale.setScalar(lerp(0.2, SCALE, smoothstep(t, 0, 0.12))); // starts small so it clears the rim
+  }, ease.lin);
+}
+
+async function openCandy(c) {
+  state = 'busy'; hint('');
+  const P = V(0, 4.2, 1.2);
+  reveal = c;
+  whoosh(1.4);
+  // the candy rises to meet the lens: a push-in, not another full orbit
+  await Promise.all([
+    to(c.position, { x: P.x, y: P.y, z: P.z }, 1300, ease.expo),
+    to(c.scale, { x: 0.85, y: 0.85, z: 0.85 }, 1300),
+    camTo({ th: cam.th + 0.6, ph: 1.38, r: 5.4, lx: P.x, ly: P.y, lz: P.z, roll: 0 }, 1500),
+  ]);
+  const { doors, back, nougat, halves, packet } = c.userData;
+  c.add(glow); glow.position.set(0, 0, 0.9); glow.intensity = 0;
+  // anticipation: it trembles and light leaks through the seam between the doors
+  await tween(700, (k) => {
+    c.scale.setScalar(0.85 + Math.sin(k * Math.PI * 6) * 0.03 * k); quake = 0.025 * k;
+    reveal.quaternion.slerp(camera.quaternion, 0.3); glow.intensity = k * k * 3;
+  }, ease.lin);
+
+  // open sesame: the two halves of the wrapper swing open like doors, light pours out, seeds burst
+  quake = 0.1; sfx('unwrap'); sfx('pop', 0.7, 0.8);
+  camTo({ r: 4.5, th: cam.th + 0.2, roll: 0.06 }, 1400, ease.out);
+  const p = drawPrize(), jackpot = p.rank === '上上';
+  await Promise.all([
+    tween(650, (k) => { doors[0].rotation.y = -k * 1.95; doors[1].rotation.y = k * 1.95; glow.intensity = 3 + k * (jackpot ? 40 : 22); }, ease.back),
+    tween(900, (k) => { back.position.set(0, -k * 3, -k * 1.4); back.rotation.x = k * 1.6; }, ease.in),
+    tween(650, (k) => { nougat.position.z = k * 0.7; nougat.scale.setScalar(1 + k * 0.22); }, ease.back),
+    wait(180).then(() => { nougat.updateMatrixWorld(); burst(nougat.getWorldPosition(V(0, 0, 0)), jackpot ? 260 : 140); seedAmp = 0.3; }),
+  ]);
+  if (jackpot) { card('上上大吉'); sfx('tin1', 0.9, 0.7); quake = 0.14; popper(0.8); nougat.updateMatrixWorld(); confetti(nougat.getWorldPosition(V(0, 0, 0)), V(0, 1, 0.4), 90, 0.7); }
+  await wait(250);
+
+  // snap: the bar bends until it breaks, in slow motion, crumbs fly, the halves fall away
+  sfx('tin0', 0.5, 0.45);
+  await tween(520, (k) => { halves[0].rotation.y = -k * 0.2; halves[1].rotation.y = k * 0.2; quake = 0.035 * k; glow.intensity *= 0.97; }, ease.in);
+  quake = 0.15; sfx('pop', 1, 0.5); sfx(pickOf('land', 5), 1, 0.55); seedAmp = 0.2;
+  nougat.updateMatrixWorld(); burst(nougat.getWorldPosition(V(0, 0, 0)), 90, 0.5);
+  glow.intensity = jackpot ? 3 : 1.5; timeScale = 0.35; // a last flash, then the light goes: the break and the paper read in daylight
+  const part = tween(1100, (k) => {
+    for (const [i, h] of halves.entries()) { const s = i ? 1 : -1;
+      h.position.x = s * k * 2.6; h.position.y = -k * k * 1.8; h.rotation.y = s * (0.2 + k * 1.4); h.rotation.z = -s * k * 0.7; }
+  }, ease.out);
+  await wait(240); timeScale = 1;
+
+  // the folded slip that was sealed inside floats up to the lens
+  sfx('slip', 0.7, 1.3);
+  camTo({ r: 3.8, roll: 0 }, 1300, ease.out);
+  await Promise.all([part, tween(1100, (k) => {
+    packet.position.set(0, Math.sin(k * Math.PI) * 0.15, k * 1.2);
+    packet.rotation.set(-0.35 * (1 - k), 0, Math.sin(k * Math.PI * 3) * 0.14 * (1 - k)); glow.intensity *= 0.85;
+  }, ease.out)]);
+
+  // hand over: the folded paper on screen takes the 3D packet's place and size, flies to its spot and unfolds
+  fillSlip(p);
+  packet.updateMatrixWorld();
+  const px = (v) => { const q = packet.localToWorld(v).project(camera); return V((q.x + 1) / 2 * innerWidth, (1 - q.y) / 2 * innerHeight, 0); };
+  const pc = px(V(0, 0, 0)), pw = px(V(PW / 2, 0, 0)).distanceTo(px(V(-PW / 2, 0, 0)));
+  const slip = $('.slip');
+  slip.style.transition = 'none';
+  slip.style.setProperty('--fx', (pc.x - (slip.offsetLeft + slip.offsetWidth / 2)) + 'px');
+  slip.style.setProperty('--fy', (pc.y - (slip.offsetTop + slip.offsetHeight / 2)) + 'px');
+  slip.style.setProperty('--fs', (pw / slip.offsetWidth).toFixed(3));
+  slip.style.setProperty('--fr', '0deg');
+  void slip.offsetWidth; slip.style.transition = '';
+  packet.visible = false;
+  document.documentElement.classList.toggle('jackpot', jackpot); // the whole field turns copper for the big one
+  cvs.classList.add('dim');
+  show('#play', false); show('#result', true);
+  sfx('slip', 0.6);
+  // unfold: the top third opens, then the bottom, then the rank is stamped on
+  setTimeout(() => { if (state !== 'done') return; slip.classList.remove('folded'); slip.classList.add('open'); sfx('unwrap', 0.55, 1.5); }, 950);
+  setTimeout(() => { if (state === 'done') sfx('unwrap', 0.45, 1.7); }, 1370);
+  setTimeout(() => { if (state === 'done') { sfx('land0', 1, 0.7); quake = 0.06; } }, 2330); // the stamp lands
+  tween(1200, (k) => { glow.intensity *= 0.9; }, ease.lin);
+  countdown = 60; state = 'done';
+}
+
+// the slip is one sheet laid out once (invisible, it holds the size) and copied into three folding panels
+function fillSlip(p) {
+  const t = $('.slip .tpl');
+  t.querySelector('.no').textContent = p.no; t.querySelector('.stamp').textContent = p.rank;
+  t.querySelector('.verse').innerHTML = p.verse.join('<br>');
+  t.querySelector('.prize b').textContent = p.big; t.querySelector('.prize span').textContent = p.name;
+  for (const f of document.querySelectorAll('.slip .front')) { const c = t.cloneNode(true); c.classList.remove('tpl'); c.removeAttribute('aria-hidden'); f.replaceChildren(c); }
+}
+
+async function reset() {
+  state = 'busy';
+  $('.slip').classList.add('folded'); $('.slip').classList.remove('open');
+  show('#result', false); show('#play', false);
+  cvs.classList.remove('dim'); document.documentElement.classList.remove('jackpot');
+  { fade(main, 0, 1.2); fade(intro, 0, 1.2); setTimeout(() => { if (state === 'home') { main.el.pause(); intro.el.pause(); } }, 1700); }
+  whoosh(1.2);
+  candies.forEach((c) => scene.remove(c));
+  scene.add(glow); glow.intensity = 0;
+  candies = []; reveal = null; held = null; follow = false; bits.length = 0; burstMesh.count = 0; strips.length = 0; confMesh.count = 0;
+  lid.visible = true; lid.position.set(0, H / 2, 0); lid.rotation.set(0, 0, 0);
+  can.visible = true; can.rotation.set(0, 0, 0); can.position.set(0, H / 2 + 12, 0);
+  energy = 0; $('#meter i').style.width = '0';
+  cam.th = cam.th % TAU;
+  await Promise.all([camTo({ ...HOME }, 1500), to(can.position, { y: H / 2 }, 1100, ease.out)]);
+  quake = 0.05; seedAmp = 0.25; sfx('land1', 0.8);
+  show('#home', true);
+  state = 'home'; lastTease = performance.now();
+}
+
+const centroid = V(0, 0, 0);
+gold.emissive = new THREE.Color(0xff9a40);
+let last = performance.now(), halfRate = 0;
+function frame(now) {
+  const dt = Math.min(50, now - last); last = now;
+  if (state !== 'busy') speed = 1;
+  clock += dt * timeScale * speed;
+  const time = now / 1000;
+  for (const tw of tweens) {
+    const k = Math.min(1, (clock - tw.t0) / tw.ms);
+    tw.fn(tw.e(k));
+    if (k === 1) { tweens.delete(tw); tw.res(); }
+  }
+  drift = lerp(drift, state === 'home' || state === 'pick' || state === 'done' ? 1 : 0, 0.05);
+  if (state === 'home') {
+    can.rotation.y = Math.sin(time * 0.5) * 0.4;
+    if (now - lastTease > 7000) tease();
+  }
+  if (state === 'shake') {
+    can.rotation.y = Math.sin(time * 0.5) * 0.25; can.rotation.z = lerp(can.rotation.z, drag ? drag.tilt : 0, 0.25); if (drag) drag.tilt *= 0.9;
+    // the shaking builds pressure: the gold starts to glint near the top. The lid stays shut until the pop.
+    gold.emissiveIntensity = smoothstep(energy, 0.55, 1) * 0.45 * (0.6 + 0.4 * Math.sin(time * 14));
+  } else gold.emissiveIntensity = 0;
+  $('#ghost').classList.toggle('gone', !(state === 'shake' && !drag && now - lastDrag > 2500));
+  if (state === 'pick') for (const [i, c] of candies.entries()) {
+    // pressed candy is picked up off the table; the others breathe, one after another, so they read as pickable
+    const u = c.userData, s = u.slot; u.h = lerp(u.h, c === held ? 1 : 0, 0.2);
+    const bob = Math.pow(Math.max(0, Math.sin(time * 2.4 - i * 1.05)), 6) * 0.16;
+    c.position.set(s.x, s.y + u.h * 0.7 + bob, s.z); c.scale.setScalar(SCALE * (1 + u.h * 0.12 + bob * 0.25));
+  }
+  if (reveal) reveal.quaternion.slerp(camera.quaternion, 0.12); // unwrapping happens facing the lens
+  if (follow && candies.length) {
+    centroid.set(0, 0, 0); candies.forEach((c) => centroid.add(c.position)); centroid.divideScalar(candies.length);
+    cam.lx = lerp(cam.lx, centroid.x, 0.06); cam.ly = lerp(cam.ly, centroid.y * 0.6 + 0.6, 0.06); cam.lz = lerp(cam.lz, centroid.z, 0.06);
+  }
+  seedAmp *= 0.9; placeSeeds(time);
+  stepBurst(dt * timeScale * speed / 1000); stepConfetti(dt * timeScale * speed / 1000);
+  if (state === 'done') { countdown -= dt / 1000; $('#count').textContent = Math.max(0, Math.ceil(countdown)); if (countdown <= 0) reset(); }
+  // booth: an abandoned round goes back to the start by itself
+  else if ((state === 'shake' || state === 'pick') && now - lastTouch > 60000) reset();
+  applyCam(time);
+  // on the result screen the table is only a blurred backdrop: 30 fps is plenty there, and leaves the GPU to the unfolding paper
+  if (state === 'done' && (++halfRate & 1)) return;
+  renderer.render(scene, camera);
+}
+renderer.setAnimationLoop(frame);
+// test hook: step the show without waiting for real time: __lottery.pause(), then __lottery.frame(t += 16)
+window.__lottery = { intro, main, SFX, played: [], frame, camera, THREE, pause: () => renderer.setAnimationLoop(null), get state() { return state; }, get candies() { return candies; } };
+</script>
+</body>
+</html>
